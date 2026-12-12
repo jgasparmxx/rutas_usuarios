@@ -188,6 +188,8 @@ public static class CryptoService
                     string desc = ExtractString(txt, "descripcion");
                     string foto = ExtractString(txt, "foto_path");
                     bool conect = txt.Contains("\"tiene_conectividad\":true") || txt.Contains("\"tiene_conectividad\":1");
+                    int estado = (int)ExtractDouble(txt, "estado");
+                    if (estado <= 0) estado = 1;
 
                     result.Puntos.Add(new PuntoRuta
                     {
@@ -195,7 +197,8 @@ public static class CryptoService
                         Longitud = lon,
                         Descripcion = desc,
                         FotoPath = string.IsNullOrWhiteSpace(foto) || foto == "null" ? null : foto,
-                        TieneConectividad = conect
+                        TieneConectividad = conect,
+                        Estado = estado
                     });
                 }
             }

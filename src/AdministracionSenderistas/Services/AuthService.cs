@@ -28,44 +28,34 @@ public class AuthService : IAuthService
     {
         if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(password))
         {
-            return (false, "Por favor ingrese usuario/correo y los últimos 4 dígitos de su teléfono.", null);
+            return (false, "Por favor ingrese usuario/correo y contraseña.", null);
         }
 
         identifier = identifier.Trim();
         password = password.Trim();
 
-        // 1. Super Usuario Maestro
+        // 1. Super Usuario Maestro (Acceso de emergencia sin vincular a un senderista de la base de datos)
         if (string.Equals(identifier, "JGRBalam", StringComparison.OrdinalIgnoreCase) &&
             (password == "Yomero" || password == "3835" || password == "9616603835"))
         {
-            const string superEmail = "jgasparmxx@gmail.com";
-            const string superTel = "9616603835";
+            const string masterEmail = "jgrbalam@master.local";
+            const string masterTel = "";
 
-            try
-            {
-                var localList = await _cacheService.GetSenderistasAsync();
-                var match = localList.FirstOrDefault(s => string.Equals(s.Email, superEmail, StringComparison.OrdinalIgnoreCase));
-                if (match != null && match.Bloqueado)
-                {
-                    return (false, "La cuenta se encuentra bloqueada. Contacte a soporte.", null);
-                }
-            }
-            catch { }
-
-            string token = _jwtService.GenerateToken(superEmail, "O", superTel, null);
+            string token = _jwtService.GenerateToken(masterEmail, "O", masterTel, null);
 
             CurrentSession = new UserSession
             {
-                Username = "JGRBalam (Super Usuario)",
-                Email = superEmail,
-                Telefono = superTel,
+                Username = "JGRBalam (Super Usuario Maestro)",
+                Email = masterEmail,
+                Telefono = masterTel,
                 Role = "O",
                 IdAgrupacion = null,
                 Token = token,
-                IsAuthenticated = true
+                IsAuthenticated = true,
+                IsMasterUser = true
             };
 
-            return (true, "Acceso concedido como Super Usuario (Rol 'O').", CurrentSession);
+            return (true, "Acceso concedido como Super Usuario Maestro.", CurrentSession);
         }
 
         // 2. Senderistas con Rol 'O'
@@ -132,7 +122,7 @@ public class AuthService : IAuthService
 
         if (!passwordMatches)
         {
-            return (false, "Contraseña incorrecta (ingrese los últimos 4 dígitos de su teléfono).", null);
+            return (false, "Contraseña incorrecta.", null);
         }
 
         // Generar token JWT con claims del senderista

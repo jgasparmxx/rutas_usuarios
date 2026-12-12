@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AdministracionSenderistas.Models;
@@ -58,6 +58,13 @@ public interface ISqliteCacheService
     Task UpsertRequisitoSenderismoAsync(RequisitoSenderismo item);
     Task DeleteRequisitoSenderismoAsync(string id);
     Task ReplaceRequisitosSenderismoAsync(IEnumerable<RequisitoSenderismo> items);
+
+    // Reportes de Falta
+    Task<List<ReporteFalta>> GetReportesFaltaAsync();
+    Task UpsertManyReportesFaltaAsync(IEnumerable<ReporteFalta> items);
+    Task UpsertReporteFaltaAsync(ReporteFalta item);
+    Task DeleteReporteFaltaAsync(long idReporte);
+    Task ReplaceReportesFaltaAsync(IEnumerable<ReporteFalta> items);
 
     // Sync Metadata
     Task SetLastSyncTimeAsync(string tableName);

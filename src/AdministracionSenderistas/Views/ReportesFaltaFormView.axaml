@@ -1,0 +1,420 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AdministracionSenderistas.ViewModels"
+             xmlns:svc="using:AdministracionSenderistas.Services"
+             x:Class="AdministracionSenderistas.Views.ReportesFaltaFormView"
+             x:DataType="vm:ReporteFaltaWorkspaceViewModel">
+
+    <StackPanel Spacing="12">
+
+        <!-- =============================================================== -->
+        <!-- BARRA SUPERIOR: VENTANAS INDEPENDIENTES DESPEGABLES DE INVESTIGACIÓN -->
+        <!-- =============================================================== -->
+        <Border Background="#16253B"
+                BorderBrush="#0284C7"
+                BorderThickness="1.5"
+                CornerRadius="8"
+                Padding="12,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="🕵️" FontSize="15" VerticalAlignment="Center" />
+                        <TextBlock Text="Mesa de Investigación (Ventanas Independientes Despegables)"
+                                   FontWeight="Bold"
+                                   FontSize="13"
+                                   Foreground="#E0F2FE"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="Abre cada módulo en su propia ventana independiente para buscar, comparar fotos lado a lado y ejecutar acciones (eliminar punto, cambiar foto por aviso, eliminar ruta o sancionar/sacar senderista)."
+                               FontSize="11"
+                               Foreground="#94A3B8"
+                               TextWrapping="Wrap" />
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button Classes="primary"
+                                Command="{Binding OpenRutasWindowCommand}"
+                                Padding="12,7"
+                                Margin="0,0,8,4"
+                                ToolTip.Tip="Despegar ventana independiente de Rutas (con creador incluido), Faros, Fotos y Mapa">
+                            <TextBlock Text="🗺️ Abrir Rutas, Creador y Faros" FontWeight="Bold" FontSize="11" />
+                        </Button>
+
+                        <Button Classes="secondary"
+                                Command="{Binding OpenInvitacionesWindowCommand}"
+                                Padding="12,7"
+                                Margin="0,0,8,4"
+                                ToolTip.Tip="Despegar ventana independiente de Invitaciones/Salidas y sus Participantes">
+                            <TextBlock Text="✉️ Abrir Invitaciones / Salidas" FontWeight="SemiBold" FontSize="11" />
+                        </Button>
+
+                        <Button Classes="secondary"
+                                Command="{Binding OpenSenderistasWindowCommand}"
+                                Padding="12,7"
+                                Margin="0,0,8,4"
+                                ToolTip.Tip="Despegar ventana independiente de Senderistas y Participantes para investigar, bloquear o sacar infractores">
+                            <TextBlock Text="👥 Abrir Senderistas / Participantes" FontWeight="SemiBold" FontSize="11" />
+                        </Button>
+
+                        <Button Classes="secondary"
+                                Command="{Binding OpenEvidenciaWindowCommand}"
+                                IsVisible="{Binding HasEvidenciaBitmap}"
+                                Padding="12,7"
+                                Margin="0,0,8,4"
+                                ToolTip.Tip="Despegar la imagen de evidencia en ventana propia para compararla con las fotos de la ruta">
+                            <TextBlock Text="📷 Despegar Evidencia" FontWeight="SemiBold" FontSize="11" Foreground="#FDE047" />
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- =============================================================== -->
+        <!-- CONTENIDO EN 2 COLUMNAS: EXPEDIENTE DEL QUEJOSO | RESOLUCIÓN    -->
+        <!-- =============================================================== -->
+        <Grid ColumnDefinitions="390,*">
+
+            <!-- COLUMNA IZQUIERDA: PISTAS DEL REPORTANTE Y EVIDENCIA -->
+            <StackPanel Grid.Column="0" Spacing="10" Margin="0,0,12,0">
+
+                <!-- TARJETA: IDENTIFICACIÓN Y QUEJOSO -->
+                <Border Background="#101726" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="🚨" FontSize="14" />
+                                <TextBlock Text="{Binding FormReporte.Folio}"
+                                           FontWeight="Bold"
+                                           FontSize="14"
+                                           Foreground="#F8FAFC" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Background="#1E293B" CornerRadius="4" Padding="8,2">
+                                <TextBlock Text="{Binding FormReporte.EstadoDescripcion}"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="{Binding FormReporte.EstadoColor}" />
+                            </Border>
+                        </Grid>
+
+                        <Border Background="#3B1219"
+                                BorderBrush="#EF4444"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,5"
+                                IsVisible="{Binding FormReporte.EsPropietarioTerreno}">
+                            <TextBlock Text="⚠ Reportado por PROPIETARIO DE TERRENO (Atención prioritaria)"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="#FCA5A5"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Datos del Reportante (Solo lectura)" FontSize="10" FontWeight="SemiBold" Foreground="#64748B" />
+                            <TextBlock FontSize="12" Foreground="#E2E8F0">
+                                <Run Text="👤 " />
+                                <Run Text="{Binding FormReporte.ReportanteNombre}" FontWeight="SemiBold" />
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#38BDF8" Text="{Binding FormReporte.ReportanteEmail, StringFormat='✉ {0}'}" />
+                            <TextBlock FontSize="11" Foreground="#94A3B8">
+                                <Run Text="📞 " />
+                                <Run Text="{Binding FormReporte.ReportanteTelefono, TargetNullValue='Sin teléfono'}" />
+                                <Run Text=" | Origen: " />
+                                <Run Text="{Binding FormReporte.Origen}" />
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#94A3B8">
+                                <Run Text="📅 Descubierto: " />
+                                <Run Text="{Binding FormReporte.FechaDescubrimiento, TargetNullValue='—'}" FontWeight="SemiBold" Foreground="#FDE047" />
+                            </TextBlock>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- TARJETA: PISTAS DIFUSAS DEL REPORTE -->
+                <Border Background="#101726" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="🔍 Pistas Reportadas desde la Web" FontWeight="Bold" FontSize="12" Foreground="#38BDF8" />
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Tipo de Falta / Acción Solicitada" FontSize="10" Foreground="#64748B" />
+                            <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="#F59E0B" TextWrapping="Wrap">
+                                <Run Text="{Binding FormReporte.TipoFalta}" />
+                                <Run Text="  →  " Foreground="#64748B" />
+                                <Run Text="{Binding FormReporte.AccionSolicitada}" Foreground="#FCA5A5" />
+                            </TextBlock>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Agrupación de Referencia" FontSize="10" Foreground="#64748B" />
+                            <TextBlock Text="{Binding FormReporte.AgrupacionReferencia, TargetNullValue='No especificada'}" FontSize="12" Foreground="#E2E8F0" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Ruta de Referencia (idea / descripción libre)" FontSize="10" Foreground="#64748B" />
+                            <Border Background="#0B0F19" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="8,6">
+                                <TextBlock Text="{Binding FormReporte.RutaReferencia, TargetNullValue='—'}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Punto / Faro de Referencia" FontSize="10" Foreground="#64748B" />
+                            <Border Background="#0B0F19" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="8,6">
+                                <TextBlock Text="{Binding FormReporte.PuntoReferencia, TargetNullValue='—'}" FontSize="12" Foreground="#FDE047" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Descripción de la Falta" FontSize="10" Foreground="#64748B" />
+                            <Border Background="#0B0F19" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="5" Padding="8,6">
+                                <TextBlock Text="{Binding FormReporte.DescripcionFalta, TargetNullValue='—'}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- TARJETA: EVIDENCIA FOTOGRÁFICA -->
+                <Border Background="#101726" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="📷 Evidencia Adjunta" FontWeight="Bold" FontSize="12" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Classes="secondary"
+                                    Command="{Binding OpenEvidenciaWindowCommand}"
+                                    IsVisible="{Binding HasEvidenciaBitmap}"
+                                    Padding="8,4"
+                                    FontSize="10"
+                                    Content="🔍 Abrir en Ventana" />
+                        </Grid>
+
+                        <Border Background="#050811"
+                                BorderBrush="#1E293B"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Height="180"
+                                ClipToBounds="True">
+                            <Panel>
+                                <Image Source="{Binding EvidenciaBitmap}"
+                                       Stretch="Uniform"
+                                       IsVisible="{Binding HasEvidenciaBitmap}" />
+                                <TextBlock Text="Sin imagen de evidencia adjunta"
+                                           FontSize="11"
+                                           Foreground="#64748B"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding !HasEvidenciaBitmap}" />
+                            </Panel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- COLUMNA DERECHA: SUGERENCIAS AUTOMÁTICAS + RESOLUCIÓN DEL REPORTE -->
+            <StackPanel Grid.Column="1" Spacing="12">
+
+                <!-- SECCIÓN 1: SUGERENCIAS AUTOMÁTICAS POR PISTAS -->
+                <Border Background="#101726" BorderBrush="#1E3A5F" BorderThickness="1" CornerRadius="8" Padding="12">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="✨ Candidatos Sugeridos Automáticamente (Rutas, Faros, Creadores y Salidas)"
+                                           FontWeight="Bold"
+                                           FontSize="12"
+                                           Foreground="#38BDF8" />
+                                <TextBlock Text="{Binding SuggestionsSummary}"
+                                           FontSize="11"
+                                           Foreground="#94A3B8"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Classes="secondary"
+                                    Command="{Binding RefreshSuggestionsCommand}"
+                                    Padding="10,5"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="⟳ Re-analizar Pistas" FontSize="11" />
+                            </Button>
+                        </Grid>
+
+                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingSuggestions}" Height="2" />
+
+                        <ItemsControl ItemsSource="{Binding SuggestedCandidates}" MaxHeight="220">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="svc:RutaCandidateMatch">
+                                    <Border Background="#0B0F19" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,8,0">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Ruta.Nombre}" FontWeight="SemiBold" FontSize="12" Foreground="#F8FAFC" />
+                                                    <TextBlock Text="{Binding Ruta.Id, StringFormat='({0})'}" FontSize="11" Foreground="#38BDF8" />
+                                                    <Border Background="#064E3B" CornerRadius="4" Padding="5,1">
+                                                        <TextBlock Text="{Binding Score, StringFormat='Pts: {0}'}" FontSize="10" Foreground="#6EE7B7" FontWeight="Bold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding CreadorResumen, StringFormat='👤 Creador: {0}'}" FontSize="10" Foreground="#34D399" />
+                                                <TextBlock Text="{Binding MotivosResumen, StringFormat='🎯 Coincidencia: {0}'}" FontSize="10" Foreground="#FDE047" TextWrapping="Wrap" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Classes="secondary"
+                                                        Command="{Binding $parent[UserControl].((vm:ReporteFaltaWorkspaceViewModel)DataContext).OpenSuggestedCandidateCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="8,5"
+                                                        ToolTip.Tip="Abrir esta ruta en la ventana independiente de Rutas, Faros y Mapa">
+                                                    <TextBlock Text="🗺️ Inspeccionar" FontSize="10" />
+                                                </Button>
+                                                <Button Classes="primary"
+                                                        Command="{Binding $parent[UserControl].((vm:ReporteFaltaWorkspaceViewModel)DataContext).LinkSuggestedCandidateCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        Padding="8,5"
+                                                        ToolTip.Tip="Vincular directamente esta ruta y creador al reporte">
+                                                    <TextBlock Text="📌 Vincular" FontSize="10" FontWeight="Bold" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- SECCIÓN 2: DICTAMEN Y RESULTADO DE LA INVESTIGACIÓN -->
+                <Border Background="#162235" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="8" Padding="14">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="⚖️ Dictamen, Entidades Investigadas y Resolución (Se guarda en reporte_falta)"
+                                   FontWeight="Bold"
+                                   FontSize="12"
+                                   Foreground="#38BDF8" />
+
+                        <!-- Fila 0: Estado y Prioridad -->
+                        <Grid ColumnDefinitions="*,*">
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="4">
+                                <TextBlock Text="Estado del Reporte" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                <ComboBox ItemsSource="{Binding AvailableEstados}"
+                                          SelectedItem="{Binding SelectedEstadoOption, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+                                <TextBlock Text="Prioridad" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                <ComboBox ItemsSource="{Binding AvailablePrioridades}"
+                                          SelectedItem="{Binding FormReporte.Prioridad, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Fila 1: Ruta Investigada, Punto Índice y Agrupación -->
+                        <Grid ColumnDefinitions="*,110,*">
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="ID Ruta Investigada" FontSize="11" Foreground="#CBD5E1" />
+                                    <Button Grid.Column="1" Classes="secondary" Command="{Binding ClearLinkedRutaCommand}" Content="Limpiar" Padding="5,1" FontSize="9" />
+                                </Grid>
+                                <TextBox Text="{Binding FormReporte.IdRutaInvestigada, Mode=TwoWay}" Watermark="Vincula desde Ventana de Rutas..." />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="4">
+                                <TextBlock Text="Faro (#)" FontSize="11" Foreground="#CBD5E1" />
+                                <TextBox Text="{Binding FormReporte.PuntoIndiceTexto, Mode=TwoWay}" Watermark="Ej. 3" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Margin="8,0,0,0" Spacing="4">
+                                <TextBlock Text="ID Agrupación Investigada" FontSize="11" Foreground="#CBD5E1" />
+                                <TextBox Text="{Binding FormReporte.IdAgrupacionInvestigada, Mode=TwoWay}" Watermark="Opcional (ej. CL1)" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Fila 2: Email Infractor (puede ser creador O participante) + Atendido Por -->
+                        <Grid ColumnDefinitions="*,*">
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="Email Infractor (Creador o Participante)" FontSize="11" Foreground="#CBD5E1" />
+                                    <Button Grid.Column="1" Classes="secondary" Command="{Binding ClearLinkedInfractorCommand}" Content="Limpiar" Padding="5,1" FontSize="9" />
+                                </Grid>
+                                <TextBox Text="{Binding FormReporte.EmailInfractor, Mode=TwoWay}" Watermark="Vincula desde Rutas o Senderistas..." />
+                                <TextBlock Text="{Binding ReincidenciaResumen}"
+                                           FontSize="10"
+                                           Foreground="#F59E0B"
+                                           IsVisible="{Binding ReincidenciaResumen, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+                                <TextBlock Text="Atendido Por" FontSize="11" Foreground="#CBD5E1" />
+                                <TextBox Text="{Binding FormReporte.AtendidoPor, Mode=TwoWay}" Watermark="Operador administrador" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Fila 3: Acción Aplicada + Atajos -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Acción Aplicada (código / resumen)" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                            <TextBox Text="{Binding FormReporte.AccionAplicada, Mode=TwoWay}" Watermark="Ej: ELIMINAR_PUNTO, SUSTITUIR_FOTO_AVISO, ELIMINAR_RUTA, BLOQUEAR_SENDERISTA, DESCARTADO..." />
+                            <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <Button Classes="secondary" Content="ELIMINAR_PUNTO" Command="{Binding SelectQuickAccionCommand}" CommandParameter="ELIMINAR_PUNTO" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                                <Button Classes="secondary" Content="SUSTITUIR_FOTO_AVISO" Command="{Binding SelectQuickAccionCommand}" CommandParameter="SUSTITUIR_FOTO_AVISO" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                                <Button Classes="secondary" Content="ELIMINAR_RUTA" Command="{Binding SelectQuickAccionCommand}" CommandParameter="ELIMINAR_RUTA" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                                <Button Classes="secondary" Content="BLOQUEAR_SENDERISTA" Command="{Binding SelectQuickAccionCommand}" CommandParameter="BLOQUEAR_SENDERISTA" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                                <Button Classes="secondary" Content="ELIMINAR_SENDERISTA" Command="{Binding SelectQuickAccionCommand}" CommandParameter="ELIMINAR_SENDERISTA" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                                <Button Classes="secondary" Content="DESCARTADO" Command="{Binding SelectQuickAccionCommand}" CommandParameter="DESCARTADO_SIN_FALTA" FontSize="9" Padding="6,2" Margin="0,0,4,4" />
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <!-- Fila 4: Notas de Investigación (Bitácora + Respuesta para el Quejoso) -->
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Notas de Investigación y Dictamen (Bitácora automática + explicación de cierre)" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                            <TextBox Text="{Binding FormReporte.NotasInvestigacion, Mode=TwoWay}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MinHeight="110"
+                                     Height="120"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     Watermark="Aquí se registran automáticamente las acciones ejecutadas en las ventanas de investigación y tus conclusiones finales..." />
+                        </StackPanel>
+
+                        <!-- Estado de Notificación por Correo (Pendiente de configurar) -->
+                        <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <TextBlock Grid.Column="0" Text="✉" FontSize="14" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#F59E0B" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Notificación por correo al quejoso (Pendiente de integrar servicio SMTP/API)" FontSize="11" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                    <TextBlock FontSize="10" Foreground="#94A3B8">
+                                        <Run Text="Destino: " />
+                                        <Run Text="{Binding FormReporte.ReportanteEmail, TargetNullValue='Sin correo'}" Foreground="#38BDF8" />
+                                        <Run Text=" • Estado: " />
+                                        <Run Text="{Binding FormReporte.NotificadoTexto}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- BOTONES DE RESOLUCIÓN DEL CASO -->
+                        <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                            <Button Classes="secondary"
+                                    Command="{Binding SaveInProgressCommand}"
+                                    Padding="12,8"
+                                    Margin="0,0,8,4">
+                                <TextBlock Text="💾 Guardar Avance (En Atención)" FontWeight="SemiBold" FontSize="11" />
+                            </Button>
+
+                            <Button Classes="primary"
+                                    Command="{Binding ApplyAndResolveCommand}"
+                                    Padding="14,8"
+                                    Margin="0,0,8,4">
+                                <TextBlock Text="✅ Aplicar y Marcar Solucionado (S)" FontWeight="Bold" FontSize="11" />
+                            </Button>
+
+                            <Button Classes="danger"
+                                    Command="{Binding DiscardReporteCommand}"
+                                    Padding="12,8"
+                                    Margin="0,0,8,4">
+                                <TextBlock Text="🚫 Descartar Reporte (D)" FontWeight="SemiBold" FontSize="11" />
+                            </Button>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

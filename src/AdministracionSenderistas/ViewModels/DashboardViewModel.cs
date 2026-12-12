@@ -24,7 +24,8 @@ public enum ActiveTable
     Invitaciones,
     Participantes,
     FrasesDificultad,
-    RequisitosSenderismo
+    RequisitosSenderismo,
+    ReportesFalta
 }
 
 public partial class DashboardViewModel : ViewModelBase
@@ -42,6 +43,7 @@ public partial class DashboardViewModel : ViewModelBase
     private List<ParticipanteInvitacion> _allParticipantes = new();
     private List<FraseDificultad> _allFrasesDificultad = new();
     private List<RequisitoSenderismo> _allRequisitosSenderismo = new();
+    private List<ReporteFalta> _allReportesFalta = new();
 
     // Observable collections for Grid
     public ObservableCollection<Senderista> FilteredSenderistas { get; } = new();
@@ -51,6 +53,48 @@ public partial class DashboardViewModel : ViewModelBase
     public ObservableCollection<ParticipanteInvitacion> FilteredParticipantes { get; } = new();
     public ObservableCollection<FraseDificultad> FilteredFrasesDificultad { get; } = new();
     public ObservableCollection<RequisitoSenderismo> FilteredRequisitosSenderismo { get; } = new();
+    public ObservableCollection<ReporteFalta> FilteredReportesFalta { get; } = new();
+
+    // Grid hijo (solo lectura) de invitaciones para la agrupación seleccionada
+    public ObservableCollection<AgrupacionInvitacionRow> SelectedAgrupacionInvitaciones { get; } = new();
+
+    [ObservableProperty]
+    private string _agrupacionInvitacionesFilter = "Todas";
+
+    private bool _agrupacionChildDataSynced;
+
+    public bool HasSelectedAgrupacion => SelectedAgrupacion != null;
+    public bool HasSelectedAgrupacionInvitaciones => SelectedAgrupacionInvitaciones.Count > 0;
+
+    public string SelectedAgrupacionInvitacionesHeader
+    {
+        get
+        {
+            if (SelectedAgrupacion == null)
+                return "📅 Invitaciones de la Agrupación (Selecciona una agrupación arriba)";
+
+            int totalSalidas = SelectedAgrupacionInvitaciones.Count;
+            int totalPart = SelectedAgrupacionInvitaciones.Sum(x => x.NumeroParticipantes);
+            return $"📅 Invitaciones de \"{SelectedAgrupacion.Nombre}\" ({totalSalidas} salida(s) • {totalPart} participante(s) • Informativo / Solo lectura)";
+        }
+    }
+
+    partial void OnAgrupacionInvitacionesFilterChanged(string value)
+    {
+        RefreshSelectedAgrupacionInvitaciones();
+    }
+
+    [RelayCommand]
+    public void SetAgrupacionInvitacionesFilter(string filter)
+    {
+        if (!string.IsNullOrWhiteSpace(filter))
+        {
+            AgrupacionInvitacionesFilter = filter;
+        }
+    }
+
+    // Workspace dedicado a la investigación y resolución de Reportes de Falta
+    public ReporteFaltaWorkspaceViewModel ReporteWorkspace { get; }
 
     // Selections
     [ObservableProperty]
@@ -75,6 +119,9 @@ public partial class DashboardViewModel : ViewModelBase
     private RequisitoSenderismo? _selectedRequisitoSenderismo;
 
     [ObservableProperty]
+    private ReporteFalta? _selectedReporteFalta;
+
+    [ObservableProperty]
     private Senderista _formSenderista = new();
 
     private string _originalSenderistaRole = "S";
@@ -93,11 +140,19 @@ public partial class DashboardViewModel : ViewModelBase
         NotifySenderistaRoleSecurityProperties();
     }
 
+    public bool IsCurrentUserMasterUser => _authService.CurrentSession?.IsMasterUser == true;
+    public bool IsOwnerRole =>
+        _authService.CurrentSession?.IsSuperUser == true ||
+        string.Equals(_authService.CurrentSession?.Role, "O", StringComparison.OrdinalIgnoreCase);
+
     public bool IsEditingSelf
     {
         get
         {
             if (FormSenderista == null) return false;
+
+            // El Super Usuario Maestro no se considera autoedición sobre cuentas regulares de la base de datos
+            if (IsCurrentUserMasterUser) return false;
 
             if (!string.IsNullOrWhiteSpace(CurrentUserEmail) &&
                 string.Equals(FormSenderista.Email?.Trim(), CurrentUserEmail.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -122,12 +177,14 @@ public partial class DashboardViewModel : ViewModelBase
         string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Un usuario que tiene el rol de 'O' no puede cambiarse el rol a sí mismo,
+    /// El Super Usuario Maestro tiene autorización total para cambiar roles.
+    /// Para el resto de usuarios: Un usuario que tiene el rol de 'O' no puede cambiarse el rol a sí mismo,
     /// ni ningún usuario con rol 'O' puede cambiar su rol.
     /// </summary>
     public bool CanEditFormSenderistaRole =>
-        !(IsEditingSelf && (CurrentRoleCode == "O" || IsFormSenderistaSuperUser)) &&
-        !IsFormSenderistaSuperUser;
+        IsCurrentUserMasterUser ||
+        (!(IsEditingSelf && (CurrentRoleCode == "O" || IsFormSenderistaSuperUser)) &&
+         !IsFormSenderistaSuperUser);
 
     /// <summary>
     /// Un usuario que tiene el rol de 'O' no puede bloquearse a sí mismo.
@@ -139,6 +196,10 @@ public partial class DashboardViewModel : ViewModelBase
     {
         get
         {
+            if (IsCurrentUserMasterUser)
+            {
+                return null;
+            }
             if (IsEditingSelf && (CurrentRoleCode == "O" || IsFormSenderistaSuperUser))
             {
                 return "Restricción de seguridad: Un usuario con rol 'O' no puede cambiarse el rol a sí mismo ni bloquearse.";
@@ -155,6 +216,7 @@ public partial class DashboardViewModel : ViewModelBase
 
     private void NotifySenderistaRoleSecurityProperties()
     {
+        OnPropertyChanged(nameof(IsCurrentUserMasterUser));
         OnPropertyChanged(nameof(IsEditingSelf));
         OnPropertyChanged(nameof(IsFormSenderistaSuperUser));
         OnPropertyChanged(nameof(CanEditFormSenderistaRole));
@@ -605,15 +667,30 @@ public partial class DashboardViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isNewRecord;
 
+    partial void OnIsNewRecordChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanAccessForm));
+        OnPropertyChanged(nameof(CanDeleteFormRecord));
+        OnPropertyChanged(nameof(FormTitle));
+        OnPropertyChanged(nameof(RecordNavigationStatus));
+        OnPropertyChanged(nameof(CanNavigatePrevious));
+        OnPropertyChanged(nameof(CanNavigateNext));
+    }
+
     [ObservableProperty]
     private int _selectedTabIndex; // 0: Grid, 1: Formulario
 
     partial void OnSelectedTabIndexChanged(int value)
     {
-        if (value == 1 && !HasSelectedRecord)
+        if (value == 1 && !CanAccessForm)
         {
             SelectedTabIndex = 0;
             StatusBanner = "Debe seleccionar un registro de la lista antes de consultar o editar en el formulario.";
+        }
+        else if (value == 0 && IsNewRecord)
+        {
+            IsNewRecord = false;
+            UpdateNavigationState();
         }
     }
 
@@ -719,6 +796,19 @@ public partial class DashboardViewModel : ViewModelBase
     [ObservableProperty]
     private int _requisitosSenderismoCount;
 
+    [ObservableProperty]
+    private int _reportesFaltaCount;
+
+    [ObservableProperty]
+    private int _pendingReportesCount;
+
+    public bool HasPendingReportes => PendingReportesCount > 0;
+
+    partial void OnPendingReportesCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasPendingReportes));
+    }
+
     public DashboardViewModel(
         IDataRepository repository,
         IAuthService authService,
@@ -729,6 +819,27 @@ public partial class DashboardViewModel : ViewModelBase
         _authService = authService;
         _onLogout = onLogout;
         _cloudinaryService = cloudinaryService ?? new CloudinaryService();
+
+        ReporteWorkspace = new ReporteFaltaWorkspaceViewModel(
+            _repository,
+            _authService,
+            _cloudinaryService,
+            CleanupBlockedUserFutureActivitiesAsync,
+            msg =>
+            {
+                StatusBanner = msg;
+                IsBannerVisible = true;
+            },
+            async () =>
+            {
+                _allReportesFalta = await _repository.GetReportesFaltaAsync(false);
+                ReportesFaltaCount = _allReportesFalta.Count;
+                PendingReportesCount = _allReportesFalta.Count(r => string.Equals(r.Estado, "R", StringComparison.OrdinalIgnoreCase));
+                if (CurrentTable == ActiveTable.ReportesFalta)
+                {
+                    ApplyCurrentFilter();
+                }
+            });
 
         _repository.OnSyncStatusChanged += status =>
         {
@@ -743,6 +854,14 @@ public partial class DashboardViewModel : ViewModelBase
         {
             _allAgrupaciones = await _repository.GetAgrupacionesAsync();
             RefreshAvailableAgrupaciones();
+        }
+        catch { }
+
+        try
+        {
+            _allReportesFalta = await _repository.GetReportesFaltaAsync(false);
+            ReportesFaltaCount = _allReportesFalta.Count;
+            PendingReportesCount = _allReportesFalta.Count(r => string.Equals(r.Estado, "R", StringComparison.OrdinalIgnoreCase));
         }
         catch { }
 
@@ -770,11 +889,279 @@ public partial class DashboardViewModel : ViewModelBase
         ApplyCurrentFilter();
     }
 
-    public bool CanCreateNew => false;
+    public IReadOnlyList<string> AvailableFraseCategorias => FraseDificultad.CategoriasOficiales;
+
+    [ObservableProperty]
+    private string _filterFraseCategoria = "Todas";
+
+    partial void OnFilterFraseCategoriaChanged(string value)
+    {
+        ApplyCurrentFilter();
+    }
+
+    [RelayCommand]
+    public void SetFraseCategoriaFilter(string categoria)
+    {
+        if (!string.IsNullOrWhiteSpace(categoria))
+        {
+            FilterFraseCategoria = categoria;
+        }
+    }
+
+    public string SelectedFormFraseCategoria
+    {
+        get => FraseDificultad.CategoriasOficiales.FirstOrDefault(c =>
+                   string.Equals(c, FormFraseDificultad?.Dificultad, StringComparison.OrdinalIgnoreCase))
+               ?? "Principiante";
+        set
+        {
+            if (FormFraseDificultad != null && !string.IsNullOrWhiteSpace(value))
+            {
+                if (!string.Equals(FormFraseDificultad.Dificultad, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    FormFraseDificultad.Dificultad = value;
+                    if (IsNewRecord)
+                    {
+                        FormFraseDificultad.Id = GenerateNextFraseId(value);
+                    }
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(FormTitle));
+                }
+            }
+        }
+    }
+
+    public string GenerateNextFraseId(string? categoria)
+    {
+        string prefix = FraseDificultad.GetPrefixForCategoria(categoria);
+        int maxNum = 0;
+        foreach (var f in _allFrasesDificultad)
+        {
+            if (string.IsNullOrWhiteSpace(f.Id)) continue;
+            string id = f.Id.Trim();
+            if (id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(id.Substring(prefix.Length), out int num) &&
+                num > maxNum)
+            {
+                maxNum = num;
+            }
+        }
+        return $"{prefix}{maxNum + 1}";
+    }
+
+    public bool CanCreateNew => CurrentTable == ActiveTable.Agrupaciones || CurrentTable == ActiveTable.FrasesDificultad;
+
+    public bool IsRequisitosWorkspaceActive => CurrentTable == ActiveTable.RequisitosSenderismo;
+
+    private RequisitoSenderismo? _requisitoBaseline;
+    private RequisitoSenderismo? _subscribedFormRequisito;
+    private RequisitoSenderismo? _pendingSwitchRequisito;
+    private bool _pendingSwitchToNewRequisito;
+
+    [ObservableProperty]
+    private bool _hasUnsavedRequisitosChanges;
+
+    [ObservableProperty]
+    private bool _hasPendingSwitchRequisito;
+
+    [ObservableProperty]
+    private string _pendingSwitchRequisitoMessage = string.Empty;
+
+    partial void OnFormRequisitoSenderismoChanged(RequisitoSenderismo value)
+    {
+        if (_subscribedFormRequisito != null)
+        {
+            _subscribedFormRequisito.PropertyChanged -= OnFormRequisitoPropertyChanged;
+        }
+
+        _subscribedFormRequisito = value;
+        if (_subscribedFormRequisito != null)
+        {
+            _subscribedFormRequisito.PropertyChanged += OnFormRequisitoPropertyChanged;
+        }
+    }
+
+    private void OnFormRequisitoPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(RequisitoSenderismo.Id)
+            or nameof(RequisitoSenderismo.NivelCodigo)
+            or nameof(RequisitoSenderismo.NivelNombre)
+            or nameof(RequisitoSenderismo.DescripcionTerreno)
+            or nameof(RequisitoSenderismo.EquipoRequerido))
+        {
+            RecalculateRequisitosDirty();
+        }
+    }
+
+    private void RecalculateRequisitosDirty()
+    {
+        if (_requisitoBaseline == null || FormRequisitoSenderismo == null)
+        {
+            HasUnsavedRequisitosChanges = false;
+            return;
+        }
+
+        HasUnsavedRequisitosChanges =
+            !string.Equals(FormRequisitoSenderismo.Id ?? string.Empty, _requisitoBaseline.Id ?? string.Empty, StringComparison.Ordinal) ||
+            !string.Equals(FormRequisitoSenderismo.NivelCodigo ?? string.Empty, _requisitoBaseline.NivelCodigo ?? string.Empty, StringComparison.Ordinal) ||
+            !string.Equals(FormRequisitoSenderismo.NivelNombre ?? string.Empty, _requisitoBaseline.NivelNombre ?? string.Empty, StringComparison.Ordinal) ||
+            !string.Equals(FormRequisitoSenderismo.DescripcionTerreno ?? string.Empty, _requisitoBaseline.DescripcionTerreno ?? string.Empty, StringComparison.Ordinal) ||
+            !string.Equals(FormRequisitoSenderismo.EquipoRequerido ?? string.Empty, _requisitoBaseline.EquipoRequerido ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    private void SyncRequisitoTabSelectionState()
+    {
+        string? activeId = IsNewRecord ? null : SelectedRequisitoSenderismo?.Id;
+        foreach (var item in FilteredRequisitosSenderismo)
+        {
+            item.IsSelectedTab = !string.IsNullOrEmpty(activeId) &&
+                                 string.Equals(item.Id, activeId, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void ApplyRequisitoSelection(RequisitoSenderismo level)
+    {
+        HasPendingSwitchRequisito = false;
+        _pendingSwitchRequisito = null;
+        _pendingSwitchToNewRequisito = false;
+        IsNewRecord = false;
+        SelectedRequisitoSenderismo = level;
+        FormRequisitoSenderismo = level.Clone();
+        _requisitoBaseline = level.Clone();
+        HasUnsavedRequisitosChanges = false;
+        SyncRequisitoTabSelectionState();
+        UpdateNavigationState();
+    }
+
+    private void StartNewRequisitoLevel()
+    {
+        HasPendingSwitchRequisito = false;
+        _pendingSwitchRequisito = null;
+        _pendingSwitchToNewRequisito = false;
+
+        int maxId = 0;
+        foreach (var r in _allRequisitosSenderismo)
+        {
+            if (int.TryParse(r.Id, out int n) && n > maxId)
+                maxId = n;
+        }
+
+        var draft = new RequisitoSenderismo
+        {
+            Id = (maxId + 1).ToString(),
+            NivelCodigo = string.Empty,
+            NivelNombre = string.Empty,
+            DescripcionTerreno = string.Empty,
+            EquipoRequerido = "*CALZADO Y VESTIMENTA:*\n- \n\n*HIDRATACIÓN:*\n- \n\n*ALIMENTACIÓN:*\n- \n\n*EQUIPO BÁSICO Y SEGURIDAD:*\n- "
+        };
+
+        IsNewRecord = true;
+        SelectedRequisitoSenderismo = null;
+        FormRequisitoSenderismo = draft;
+        _requisitoBaseline = draft.Clone();
+        HasUnsavedRequisitosChanges = false;
+        SyncRequisitoTabSelectionState();
+        UpdateNavigationState();
+        StatusBanner = $"Nuevo nivel (ID {draft.Id}) listo para capturar. Completa Código, Nombre y Equipo y pulsa Guardar.";
+        IsBannerVisible = true;
+    }
+
+    [RelayCommand]
+    public void SelectRequisitoLevel(RequisitoSenderismo? level)
+    {
+        if (level == null) return;
+        if (!IsNewRecord && SelectedRequisitoSenderismo != null &&
+            string.Equals(SelectedRequisitoSenderismo.Id, level.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (HasUnsavedRequisitosChanges)
+        {
+            _pendingSwitchRequisito = level;
+            _pendingSwitchToNewRequisito = false;
+            string currentLabel = !string.IsNullOrWhiteSpace(FormRequisitoSenderismo.NivelNombre)
+                ? FormRequisitoSenderismo.NivelNombre
+                : (!string.IsNullOrWhiteSpace(FormRequisitoSenderismo.NivelCodigo) ? FormRequisitoSenderismo.NivelCodigo : "el nivel actual");
+            PendingSwitchRequisitoMessage = $"Tienes cambios sin guardar en '{currentLabel}'. ¿Guardar antes de cambiar a '{level.NivelButtonCaption}'?";
+            HasPendingSwitchRequisito = true;
+            return;
+        }
+
+        ApplyRequisitoSelection(level);
+    }
+
+    [RelayCommand]
+    public void CreateNewRequisitoLevel()
+    {
+        if (HasUnsavedRequisitosChanges)
+        {
+            _pendingSwitchRequisito = null;
+            _pendingSwitchToNewRequisito = true;
+            string currentLabel = !string.IsNullOrWhiteSpace(FormRequisitoSenderismo.NivelNombre)
+                ? FormRequisitoSenderismo.NivelNombre
+                : "el nivel actual";
+            PendingSwitchRequisitoMessage = $"Tienes cambios sin guardar en '{currentLabel}'. ¿Guardar antes de crear un nuevo nivel?";
+            HasPendingSwitchRequisito = true;
+            return;
+        }
+
+        StartNewRequisitoLevel();
+    }
+
+    [RelayCommand]
+    public async Task SaveAndContinueRequisitoSwitchAsync()
+    {
+        var target = _pendingSwitchRequisito;
+        bool toNew = _pendingSwitchToNewRequisito;
+
+        await SaveFormAsync();
+
+        if (!HasUnsavedRequisitosChanges)
+        {
+            if (toNew)
+            {
+                StartNewRequisitoLevel();
+            }
+            else if (target != null)
+            {
+                var refreshed = FilteredRequisitosSenderismo.FirstOrDefault(r => string.Equals(r.Id, target.Id, StringComparison.OrdinalIgnoreCase));
+                if (refreshed != null)
+                    ApplyRequisitoSelection(refreshed);
+            }
+        }
+    }
+
+    [RelayCommand]
+    public void DiscardAndContinueRequisitoSwitch()
+    {
+        var target = _pendingSwitchRequisito;
+        bool toNew = _pendingSwitchToNewRequisito;
+        HasUnsavedRequisitosChanges = false;
+        HasPendingSwitchRequisito = false;
+
+        if (toNew)
+            StartNewRequisitoLevel();
+        else if (target != null)
+            ApplyRequisitoSelection(target);
+    }
+
+    [RelayCommand]
+    public void CancelRequisitoSwitch()
+    {
+        _pendingSwitchRequisito = null;
+        _pendingSwitchToNewRequisito = false;
+        HasPendingSwitchRequisito = false;
+    }
 
     partial void OnCurrentTableChanged(ActiveTable value)
     {
         SearchQuery = string.Empty;
+        IsNewRecord = false;
+        HasUnsavedRequisitosChanges = false;
+        HasPendingSwitchRequisito = false;
+        _pendingSwitchRequisito = null;
+        _pendingSwitchToNewRequisito = false;
         SelectedSenderista = null;
         SelectedRuta = null;
         SelectedAgrupacion = null;
@@ -782,8 +1169,10 @@ public partial class DashboardViewModel : ViewModelBase
         SelectedParticipante = null;
         SelectedFraseDificultad = null;
         SelectedRequisitoSenderismo = null;
+        SelectedReporteFalta = null;
         SelectedTabIndex = 0; // Regresar a Grid al cambiar de tabla
         OnPropertyChanged(nameof(CanCreateNew));
+        OnPropertyChanged(nameof(IsRequisitosWorkspaceActive));
         OnPropertyChanged(nameof(FormTitle));
         UpdateNavigationState();
         _ = LoadCurrentTableDataAsync();
@@ -858,7 +1247,9 @@ public partial class DashboardViewModel : ViewModelBase
                     OpenPhotoViewer,
                     RequestPointAction,
                     FocusMapOnPunto,
-                    RequestDeletePunto));
+                    RequestDeletePunto,
+                    canEditAsOwner: IsOwnerRole,
+                    onSavePuntoToCloud: SavePuntoChangesToCloudAsync));
             }
         }
         catch (Exception ex)
@@ -996,7 +1387,9 @@ public partial class DashboardViewModel : ViewModelBase
                     OpenPhotoViewer,
                     RequestPointAction,
                     FocusMapOnPunto,
-                    RequestDeletePunto));
+                    RequestDeletePunto,
+                    canEditAsOwner: IsOwnerRole,
+                    onSavePuntoToCloud: SavePuntoChangesToCloudAsync));
             }
 
             OnPropertyChanged(nameof(CurrentRouteDetails));
@@ -1125,9 +1518,91 @@ public partial class DashboardViewModel : ViewModelBase
         }
     }
 
+    private async Task<bool> UploadPendingRotatedPhotoIfAnyAsync(PuntoRutaItem item)
+    {
+        if (!item.HasPendingPhotoRotation || item.WorkingPhotoBytes == null || FormRuta == null)
+            return true;
+
+        StatusBanner = $"Subiendo fotografía girada del Punto #{item.Indice} a Cloudinary...";
+        IsBannerVisible = true;
+
+        byte[] rotatedBytes = item.WorkingPhotoBytes;
+        string cleanRouteId = (FormRuta.Id ?? "RUTA").Trim();
+        int pointId = item.Punto.Id > 0 ? item.Punto.Id : item.Indice;
+        long ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string publicId = $"{cleanRouteId}_{pointId}_rot_{ts}";
+
+        string? cloudUrl = await _cloudinaryService.UploadImageAsync(rotatedBytes, publicId, "rutas_senderismo");
+        if (string.IsNullOrWhiteSpace(cloudUrl))
+        {
+            StatusBanner = $"Error: No se pudo subir la foto girada del Punto #{item.Indice} a Cloudinary. Verifique su conexión.";
+            IsBannerVisible = true;
+            return false;
+        }
+
+        item.MarkCloudSynced(cloudUrl, item.FotoBitmap, rotatedBytes);
+        return true;
+    }
+
+    public async Task SavePuntoChangesToCloudAsync(PuntoRutaItem? item)
+    {
+        if (item == null || FormRuta == null || CurrentRouteDetails == null) return;
+        if (!IsOwnerRole)
+        {
+            StatusBanner = "Acceso denegado: Solo usuarios con rol Owner ('O') pueden modificar descripciones o girar fotografías.";
+            IsBannerVisible = true;
+            return;
+        }
+
+        IsLoading = true;
+        try
+        {
+            bool hadRotation = item.HasPendingPhotoRotation;
+            bool hadDesc = item.HasPendingDescriptionChange;
+
+            if (hadRotation)
+            {
+                bool uploaded = await UploadPendingRotatedPhotoIfAnyAsync(item);
+                if (!uploaded) return;
+            }
+            else
+            {
+                item.MarkCloudSynced();
+            }
+
+            string summary = (hadRotation, hadDesc) switch
+            {
+                (true, true) => $"Foto girada y descripción del Punto #{item.Indice} actualizadas en la nube",
+                (true, false) => $"Foto girada del Punto #{item.Indice} actualizada en Cloudinary y BD",
+                _ => $"Descripción del Punto #{item.Indice} actualizada en la nube"
+            };
+
+            await SaveRouteDetailsAndStayInFormAsync(summary);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
     [RelayCommand]
     public async Task SaveCurrentRouteAsync()
     {
+        if (IsOwnerRole)
+        {
+            foreach (var p in CurrentPuntoItems)
+            {
+                if (p.HasPendingPhotoRotation)
+                {
+                    bool uploaded = await UploadPendingRotatedPhotoIfAnyAsync(p);
+                    if (!uploaded) return;
+                }
+                else if (p.HasPendingDescriptionChange)
+                {
+                    p.MarkCloudSynced();
+                }
+            }
+        }
         await SaveRouteDetailsAndStayInFormAsync("Ruta guardada");
     }
 
@@ -1201,7 +1676,79 @@ public partial class DashboardViewModel : ViewModelBase
         {
             UpdateAgrupacionLogoBitmap();
         }
+        RefreshSelectedAgrupacionInvitaciones();
+        OnPropertyChanged(nameof(HasSelectedAgrupacion));
+        OnPropertyChanged(nameof(SelectedAgrupacionInvitacionesHeader));
         UpdateNavigationState();
+    }
+
+    private void RefreshSelectedAgrupacionInvitaciones()
+    {
+        SelectedAgrupacionInvitaciones.Clear();
+        if (SelectedAgrupacion == null)
+        {
+            OnPropertyChanged(nameof(HasSelectedAgrupacionInvitaciones));
+            OnPropertyChanged(nameof(SelectedAgrupacionInvitacionesHeader));
+            return;
+        }
+
+        var ag = SelectedAgrupacion;
+        var rutaById = _allRutas
+            .GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var partCountByInv = _allParticipantes
+            .GroupBy(p => p.IdInvitacion, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var matching = _allInvitaciones
+            .Where(inv => Agrupacion.MatchesAgrupacion(inv.IdAgrupacion, ag))
+            .OrderByDescending(inv => inv.FechaSalida)
+            .ToList();
+
+        foreach (var inv in matching)
+        {
+            bool esFutura = IsFutureDate(inv.FechaSalida);
+            if (AgrupacionInvitacionesFilter == "Próximas" && !esFutura) continue;
+            if (AgrupacionInvitacionesFilter == "Pasadas" && esFutura) continue;
+
+            Ruta? ruta = !string.IsNullOrWhiteSpace(inv.IdRuta) && rutaById.TryGetValue(inv.IdRuta, out var foundRuta)
+                ? foundRuta
+                : null;
+
+            string nombreRuta = !string.IsNullOrWhiteSpace(ruta?.Nombre)
+                ? ruta.Nombre
+                : (!string.IsNullOrWhiteSpace(inv.Titulo) ? inv.Titulo : (inv.IdRuta ?? "Sin ruta"));
+
+            string descRuta = !string.IsNullOrWhiteSpace(ruta?.Descripcion)
+                ? ruta.Descripcion
+                : (!string.IsNullOrWhiteSpace(inv.PuntoEncuentro) ? inv.PuntoEncuentro : "Sin descripción");
+
+            int numPart = partCountByInv.TryGetValue(inv.IdInvitacion, out int c) ? c : 0;
+
+            SelectedAgrupacionInvitaciones.Add(new AgrupacionInvitacionRow
+            {
+                IdInvitacion = inv.IdInvitacion,
+                FechaSalidaFormateada = FormatFechaSalida(inv.FechaSalida),
+                NombreRuta = nombreRuta,
+                DescripcionRuta = descRuta,
+                NumeroParticipantes = numPart,
+                EsFutura = esFutura
+            });
+        }
+
+        OnPropertyChanged(nameof(HasSelectedAgrupacionInvitaciones));
+        OnPropertyChanged(nameof(SelectedAgrupacionInvitacionesHeader));
+    }
+
+    private static string FormatFechaSalida(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "—";
+        if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dto))
+            return dto.ToString("dd/MM/yyyy HH:mm");
+        if (DateTime.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dt))
+            return dt.ToString("dd/MM/yyyy HH:mm");
+        return raw;
     }
 
     partial void OnSelectedInvitacionChanged(InvitacionRuta? value)
@@ -1230,6 +1777,7 @@ public partial class DashboardViewModel : ViewModelBase
         {
             FormFraseDificultad = value.Clone();
             IsNewRecord = false;
+            OnPropertyChanged(nameof(SelectedFormFraseCategoria));
         }
         UpdateNavigationState();
     }
@@ -1239,7 +1787,20 @@ public partial class DashboardViewModel : ViewModelBase
         if (value != null)
         {
             FormRequisitoSenderismo = value.Clone();
+            _requisitoBaseline = value.Clone();
+            HasUnsavedRequisitosChanges = false;
             IsNewRecord = false;
+        }
+        SyncRequisitoTabSelectionState();
+        UpdateNavigationState();
+    }
+
+    partial void OnSelectedReporteFaltaChanged(ReporteFalta? value)
+    {
+        if (value != null)
+        {
+            IsNewRecord = false;
+            ReporteWorkspace.LoadReporte(value, _allReportesFalta);
         }
         UpdateNavigationState();
     }
@@ -1258,6 +1819,7 @@ public partial class DashboardViewModel : ViewModelBase
                 ActiveTable.Participantes => SelectedParticipante != null ? FilteredParticipantes.IndexOf(SelectedParticipante) : -1,
                 ActiveTable.FrasesDificultad => SelectedFraseDificultad != null ? FilteredFrasesDificultad.IndexOf(SelectedFraseDificultad) : -1,
                 ActiveTable.RequisitosSenderismo => SelectedRequisitoSenderismo != null ? FilteredRequisitosSenderismo.IndexOf(SelectedRequisitoSenderismo) : -1,
+                ActiveTable.ReportesFalta => SelectedReporteFalta != null ? FilteredReportesFalta.IndexOf(SelectedReporteFalta) : -1,
                 _ => -1
             };
         }
@@ -1276,10 +1838,13 @@ public partial class DashboardViewModel : ViewModelBase
                 ActiveTable.Participantes => FilteredParticipantes.Count,
                 ActiveTable.FrasesDificultad => FilteredFrasesDificultad.Count,
                 ActiveTable.RequisitosSenderismo => FilteredRequisitosSenderismo.Count,
+                ActiveTable.ReportesFalta => FilteredReportesFalta.Count,
                 _ => 0
             };
         }
     }
+
+    public bool CanAccessForm => HasSelectedRecord || IsNewRecord;
 
     public bool HasSelectedRecord
     {
@@ -1294,6 +1859,7 @@ public partial class DashboardViewModel : ViewModelBase
                 ActiveTable.Participantes => SelectedParticipante != null,
                 ActiveTable.FrasesDificultad => SelectedFraseDificultad != null,
                 ActiveTable.RequisitosSenderismo => SelectedRequisitoSenderismo != null,
+                ActiveTable.ReportesFalta => SelectedReporteFalta != null,
                 _ => false
             };
         }
@@ -1328,7 +1894,11 @@ public partial class DashboardViewModel : ViewModelBase
             if (CurrentTable == ActiveTable.Agrupaciones)
             {
                 var name = FormAgrupacion?.Nombre?.Trim();
-                return !string.IsNullOrWhiteSpace(name) ? $"Detalle y Edición: {name}" : (IsNewRecord ? "Detalle y Edición: Nueva Agrupación" : "Detalle y Edición: Agrupación");
+                if (IsNewRecord)
+                {
+                    return !string.IsNullOrWhiteSpace(name) ? $"Nueva Agrupación: {name}" : "Nueva Agrupación";
+                }
+                return !string.IsNullOrWhiteSpace(name) ? $"Detalle y Edición: {name}" : "Detalle y Edición: Agrupación";
             }
 
             if (CurrentTable == ActiveTable.Invitaciones)
@@ -1351,7 +1921,16 @@ public partial class DashboardViewModel : ViewModelBase
 
             if (CurrentTable == ActiveTable.RequisitosSenderismo)
             {
-                return IsNewRecord ? "Detalle y Edición: Nuevo Requisito" : "Detalle y Edición: Requisitos Senderismo";
+                var nivelName = FormRequisitoSenderismo?.NivelNombre?.Trim();
+                if (!string.IsNullOrWhiteSpace(nivelName))
+                    return $"Detalle y Edición: Requisitos — {nivelName}";
+                return IsNewRecord ? "Detalle y Edición: Nuevo Nivel de Requisitos" : "Detalle y Edición: Requisitos de Senderismo";
+            }
+
+            if (CurrentTable == ActiveTable.ReportesFalta)
+            {
+                var folio = ReporteWorkspace.FormReporte?.Folio?.Trim();
+                return !string.IsNullOrWhiteSpace(folio) ? $"Investigación de Falta: {folio}" : "Investigación de Falta";
             }
 
             return "Detalle y Edición";
@@ -1362,6 +1941,7 @@ public partial class DashboardViewModel : ViewModelBase
     {
         get
         {
+            if (IsNewRecord) return "Nuevo registro";
             int total = CurrentTotalRecords;
             if (total == 0) return "0 de 0";
             int index = CurrentRecordIndex;
@@ -1436,6 +2016,9 @@ public partial class DashboardViewModel : ViewModelBase
             case ActiveTable.RequisitosSenderismo:
                 SelectedRequisitoSenderismo = FilteredRequisitosSenderismo[index];
                 break;
+            case ActiveTable.ReportesFalta:
+                SelectedReporteFalta = FilteredReportesFalta[index];
+                break;
         }
 
         UpdateNavigationState();
@@ -1449,7 +2032,7 @@ public partial class DashboardViewModel : ViewModelBase
             {
                 ActiveTable.Senderistas =>
                     SelectedSenderista != null &&
-                    !string.Equals(SelectedSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase) &&
+                    (IsCurrentUserMasterUser || !string.Equals(SelectedSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase)) &&
                     !string.Equals(SelectedSenderista.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase) &&
                     !(!string.IsNullOrWhiteSpace(_authService.CurrentSession?.Telefono) && string.Equals(SelectedSenderista.Telefono?.Trim(), _authService.CurrentSession?.Telefono?.Trim(), StringComparison.OrdinalIgnoreCase)),
                 ActiveTable.Rutas => SelectedRuta != null,
@@ -1458,6 +2041,7 @@ public partial class DashboardViewModel : ViewModelBase
                 ActiveTable.Participantes => SelectedParticipante != null,
                 ActiveTable.FrasesDificultad => SelectedFraseDificultad != null,
                 ActiveTable.RequisitosSenderismo => SelectedRequisitoSenderismo != null,
+                ActiveTable.ReportesFalta => SelectedReporteFalta != null,
                 _ => false
             };
         }
@@ -1473,8 +2057,8 @@ public partial class DashboardViewModel : ViewModelBase
             {
                 ActiveTable.Senderistas =>
                     !string.IsNullOrWhiteSpace(FormSenderista.Email) &&
-                    !string.Equals(FormSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase) &&
+                    (IsCurrentUserMasterUser || (!string.Equals(FormSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase) &&
+                                                 !string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase))) &&
                     !IsEditingSelf &&
                     !string.Equals(FormSenderista.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase),
                 ActiveTable.Rutas => !string.IsNullOrWhiteSpace(FormRuta.Id),
@@ -1483,6 +2067,7 @@ public partial class DashboardViewModel : ViewModelBase
                 ActiveTable.Participantes => !string.IsNullOrWhiteSpace(FormParticipante.IdInvitacion) && !string.IsNullOrWhiteSpace(FormParticipante.EmailSenderista),
                 ActiveTable.FrasesDificultad => !string.IsNullOrWhiteSpace(FormFraseDificultad.Id),
                 ActiveTable.RequisitosSenderismo => !string.IsNullOrWhiteSpace(FormRequisitoSenderismo.Id),
+                ActiveTable.ReportesFalta => ReporteWorkspace.FormReporte.IdReporte > 0,
                 _ => false
             };
         }
@@ -1499,6 +2084,7 @@ public partial class DashboardViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanDeleteFormRecord));
         OnPropertyChanged(nameof(FormTitle));
         OnPropertyChanged(nameof(HasSelectedRecord));
+        OnPropertyChanged(nameof(CanAccessForm));
         OnPropertyChanged(nameof(CanCreateNew));
     }
 
@@ -1551,7 +2137,16 @@ public partial class DashboardViewModel : ViewModelBase
                 case ActiveTable.Agrupaciones:
                     _allAgrupaciones = await _repository.GetAgrupacionesAsync(forceRefresh);
                     AgrupacionesCount = _allAgrupaciones.Count;
+                    // Cargar invitaciones, participantes, rutas y senderistas para el grid hijo informativo y conteo de impacto
+                    _allInvitaciones = await _repository.GetInvitacionesAsync(forceRefresh || !_agrupacionChildDataSynced);
+                    _allParticipantes = await _repository.GetParticipantesAsync(forceRefresh || !_agrupacionChildDataSynced);
+                    if (_allRutas.Count == 0 || forceRefresh)
+                        _allRutas = await _repository.GetRutasAsync(forceRefresh);
+                    if (_allSenderistas.Count == 0 || forceRefresh)
+                        _allSenderistas = await _repository.GetSenderistasAsync(forceRefresh);
+                    _agrupacionChildDataSynced = true;
                     RefreshAvailableAgrupaciones();
+                    RefreshSelectedAgrupacionInvitaciones();
                     break;
                 case ActiveTable.Invitaciones:
                     _allInvitaciones = await _repository.GetInvitacionesAsync(forceRefresh);
@@ -1568,6 +2163,11 @@ public partial class DashboardViewModel : ViewModelBase
                 case ActiveTable.RequisitosSenderismo:
                     _allRequisitosSenderismo = await _repository.GetRequisitosSenderismoAsync(forceRefresh);
                     RequisitosSenderismoCount = _allRequisitosSenderismo.Count;
+                    break;
+                case ActiveTable.ReportesFalta:
+                    _allReportesFalta = await _repository.GetReportesFaltaAsync(forceRefresh);
+                    ReportesFaltaCount = _allReportesFalta.Count;
+                    PendingReportesCount = _allReportesFalta.Count(r => string.Equals(r.Estado, "R", StringComparison.OrdinalIgnoreCase));
                     break;
             }
 
@@ -1666,16 +2266,41 @@ public partial class DashboardViewModel : ViewModelBase
 
             case ActiveTable.FrasesDificultad:
                 var queryF = _allFrasesDificultad.AsEnumerable();
+                if (!string.IsNullOrEmpty(FilterFraseCategoria) && FilterFraseCategoria != "Todas")
+                {
+                    queryF = queryF.Where(f => string.Equals(f.Dificultad, FilterFraseCategoria, StringComparison.OrdinalIgnoreCase));
+                }
                 if (!string.IsNullOrEmpty(q))
                 {
                     queryF = queryF.Where(f =>
                         (f.Frase?.ToLowerInvariant().Contains(q) ?? false) ||
                         (f.Dificultad?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (f.Autor?.ToLowerInvariant().Contains(q) ?? false) ||
                         (f.Id?.ToLowerInvariant().Contains(q) ?? false));
                 }
+
+                static int CategoriaSortOrder(string? cat) => (cat ?? string.Empty).Trim().ToLowerInvariant() switch
+                {
+                    "principiante" => 1,
+                    "intermedio" => 2,
+                    "experto" => 3,
+                    "nivel dios" => 4,
+                    _ => 99
+                };
+
+                static int IdTrailingNumber(string? id)
+                {
+                    if (string.IsNullOrWhiteSpace(id) || id.Length < 2) return int.MaxValue;
+                    return int.TryParse(id.Trim().Substring(1), out int n) ? n : int.MaxValue;
+                }
+
                 FilteredFrasesDificultad.Clear();
-                foreach (var item in queryF) FilteredFrasesDificultad.Add(item);
+                foreach (var item in queryF
+                    .OrderBy(f => CategoriaSortOrder(f.Dificultad))
+                    .ThenBy(f => IdTrailingNumber(f.Id))
+                    .ThenBy(f => f.Id, StringComparer.OrdinalIgnoreCase))
+                {
+                    FilteredFrasesDificultad.Add(item);
+                }
                 break;
 
             case ActiveTable.RequisitosSenderismo:
@@ -1683,13 +2308,49 @@ public partial class DashboardViewModel : ViewModelBase
                 if (!string.IsNullOrEmpty(q))
                 {
                     queryReq = queryReq.Where(rq =>
-                        (rq.Requisito?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (rq.Categoria?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (rq.Descripcion?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rq.NivelCodigo?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rq.NivelNombre?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rq.DescripcionTerreno?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rq.EquipoRequerido?.ToLowerInvariant().Contains(q) ?? false) ||
                         (rq.Id?.ToLowerInvariant().Contains(q) ?? false));
                 }
+                var prevSelectedReqId = SelectedRequisitoSenderismo?.Id ?? (IsNewRecord ? FormRequisitoSenderismo?.Id : null);
                 FilteredRequisitosSenderismo.Clear();
-                foreach (var item in queryReq) FilteredRequisitosSenderismo.Add(item);
+                foreach (var item in queryReq.OrderBy(r => int.TryParse(r.Id, out int n) ? n : int.MaxValue).ThenBy(r => r.Id))
+                {
+                    FilteredRequisitosSenderismo.Add(item);
+                }
+                if (FilteredRequisitosSenderismo.Count > 0)
+                {
+                    var matchReq = FilteredRequisitosSenderismo.FirstOrDefault(r => string.Equals(r.Id, prevSelectedReqId, StringComparison.OrdinalIgnoreCase))
+                        ?? FilteredRequisitosSenderismo[0];
+                    ApplyRequisitoSelection(matchReq);
+                }
+                else
+                {
+                    SelectedRequisitoSenderismo = null;
+                    SyncRequisitoTabSelectionState();
+                }
+                break;
+
+            case ActiveTable.ReportesFalta:
+                var queryRep = _allReportesFalta.AsEnumerable();
+                if (!string.IsNullOrEmpty(q))
+                {
+                    queryRep = queryRep.Where(rep =>
+                        (rep.Folio?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.ReportanteNombre?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.ReportanteEmail?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.RutaReferencia?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.PuntoReferencia?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.TipoFalta?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.DescripcionFalta?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.IdRutaInvestigada?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.EmailInfractor?.ToLowerInvariant().Contains(q) ?? false) ||
+                        (rep.Estado?.ToLowerInvariant().Contains(q) ?? false));
+                }
+                FilteredReportesFalta.Clear();
+                foreach (var item in queryRep) FilteredReportesFalta.Add(item);
                 break;
         }
 
@@ -1699,6 +2360,44 @@ public partial class DashboardViewModel : ViewModelBase
     [RelayCommand]
     public void NewRecord()
     {
+        if (CurrentTable == ActiveTable.Agrupaciones)
+        {
+            SelectedAgrupacion = null;
+            FormAgrupacion = new Agrupacion
+            {
+                FechaCreacion = DateTime.Now.ToString("yyyy-MM-dd")
+            };
+            UpdateAgrupacionLogoBitmap();
+            IsNewRecord = true;
+            UpdateNavigationState();
+            SelectedTabIndex = 1;
+            StatusBanner = "Nueva agrupación: complete los datos y pulse 'Guardar Cambios' (el logo es opcional y puede agregarse después).";
+            IsBannerVisible = true;
+            return;
+        }
+
+        if (CurrentTable == ActiveTable.FrasesDificultad)
+        {
+            string defaultCat = !string.IsNullOrWhiteSpace(FilterFraseCategoria) && FilterFraseCategoria != "Todas"
+                ? FilterFraseCategoria
+                : "Principiante";
+
+            SelectedFraseDificultad = null;
+            FormFraseDificultad = new FraseDificultad
+            {
+                Dificultad = defaultCat,
+                Id = GenerateNextFraseId(defaultCat),
+                Frase = string.Empty
+            };
+            IsNewRecord = true;
+            OnPropertyChanged(nameof(SelectedFormFraseCategoria));
+            UpdateNavigationState();
+            SelectedTabIndex = 1;
+            StatusBanner = $"Nueva frase ({defaultCat}): ID sugerido '{FormFraseDificultad.Id}'. Escribe la frase y pulsa 'Guardar Cambios'.";
+            IsBannerVisible = true;
+            return;
+        }
+
         StatusBanner = "Esta aplicación no registra nuevos elementos; su función es únicamente auditar, revisar y ajustar registros existentes.";
     }
 
@@ -1795,8 +2494,9 @@ public partial class DashboardViewModel : ViewModelBase
                     }
 
                     // Validación de seguridad para Rol 'O':
+                    // El Super Usuario Maestro tiene autorización total. Para los demás:
                     // Un usuario con rol de 'O' no puede cambiarse el rol a sí mismo ni bloquearse
-                    if (IsEditingSelf && (CurrentRoleCode == "O" || string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase)))
+                    if (!IsCurrentUserMasterUser && IsEditingSelf && (CurrentRoleCode == "O" || string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase)))
                     {
                         if (!string.Equals(FormSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase))
                         {
@@ -1908,6 +2608,22 @@ public partial class DashboardViewModel : ViewModelBase
                         return;
                     }
 
+                    if (IsOwnerRole)
+                    {
+                        foreach (var p in CurrentPuntoItems)
+                        {
+                            if (p.HasPendingPhotoRotation)
+                            {
+                                bool uploaded = await UploadPendingRotatedPhotoIfAnyAsync(p);
+                                if (!uploaded) return;
+                            }
+                            else if (p.HasPendingDescriptionChange)
+                            {
+                                p.MarkCloudSynced();
+                            }
+                        }
+                    }
+
                     // Aseguramos serializar y sincronizar los datos encriptados modificados (puntos, traza, fotos)
                     if (CurrentRouteDetails != null)
                     {
@@ -1946,62 +2662,117 @@ public partial class DashboardViewModel : ViewModelBase
                     break;
 
                 case ActiveTable.Agrupaciones:
+                    FormAgrupacion.IdAgrupacion = FormAgrupacion.IdAgrupacion?.Trim() ?? string.Empty;
+                    FormAgrupacion.Nombre = FormAgrupacion.Nombre?.Trim() ?? string.Empty;
                     if (string.IsNullOrWhiteSpace(FormAgrupacion.IdAgrupacion) || string.IsNullOrWhiteSpace(FormAgrupacion.Nombre))
                     {
                         StatusBanner = "El ID y Nombre de la agrupación son obligatorios.";
+                        IsBannerVisible = true;
                         return;
+                    }
+                    if (IsNewRecord && _allAgrupaciones.Any(a => string.Equals(a.IdAgrupacion, FormAgrupacion.IdAgrupacion, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        StatusBanner = $"Ya existe una agrupación con el ID '{FormAgrupacion.IdAgrupacion}'. Ingrese un ID diferente.";
+                        IsBannerVisible = true;
+                        return;
+                    }
+                    if (string.IsNullOrWhiteSpace(FormAgrupacion.FechaCreacion))
+                    {
+                        FormAgrupacion.FechaCreacion = null;
                     }
                     success = await _repository.SaveAgrupacionAsync(FormAgrupacion);
                     break;
 
                 case ActiveTable.Invitaciones:
-                    if (string.IsNullOrWhiteSpace(FormInvitacion.IdInvitacion) || string.IsNullOrWhiteSpace(FormInvitacion.Titulo))
-                    {
-                        StatusBanner = "El ID y Título de la invitación son obligatorios.";
-                        return;
-                    }
-                    success = await _repository.SaveInvitacionAsync(FormInvitacion);
-                    break;
-
                 case ActiveTable.Participantes:
-                    if (string.IsNullOrWhiteSpace(FormParticipante.IdInvitacion) || string.IsNullOrWhiteSpace(FormParticipante.EmailSenderista))
-                    {
-                        StatusBanner = "El ID de invitación y Correo del senderista son obligatorios.";
-                        return;
-                    }
-                    success = await _repository.SaveParticipanteAsync(FormParticipante);
-                    break;
+                    StatusBanner = "Esta aplicación no permite crear ni modificar invitaciones ni participantes.";
+                    return;
 
                 case ActiveTable.FrasesDificultad:
+                    FormFraseDificultad.Id = FormFraseDificultad.Id?.Trim() ?? string.Empty;
+                    FormFraseDificultad.Dificultad = FormFraseDificultad.Dificultad?.Trim() ?? "Principiante";
+                    FormFraseDificultad.Frase = FormFraseDificultad.Frase?.Trim() ?? string.Empty;
                     if (string.IsNullOrWhiteSpace(FormFraseDificultad.Id) || string.IsNullOrWhiteSpace(FormFraseDificultad.Frase))
                     {
                         StatusBanner = "El ID y la Frase son obligatorios.";
+                        IsBannerVisible = true;
+                        return;
+                    }
+                    if (IsNewRecord && _allFrasesDificultad.Any(f => string.Equals(f.Id, FormFraseDificultad.Id, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        StatusBanner = $"Ya existe una frase con el ID '{FormFraseDificultad.Id}'. Ingrese un ID diferente.";
+                        IsBannerVisible = true;
                         return;
                     }
                     success = await _repository.SaveFraseDificultadAsync(FormFraseDificultad);
                     break;
 
                 case ActiveTable.RequisitosSenderismo:
-                    if (string.IsNullOrWhiteSpace(FormRequisitoSenderismo.Id) || string.IsNullOrWhiteSpace(FormRequisitoSenderismo.Requisito))
+                    FormRequisitoSenderismo.Id = FormRequisitoSenderismo.Id?.Trim() ?? string.Empty;
+                    FormRequisitoSenderismo.NivelCodigo = FormRequisitoSenderismo.NivelCodigo?.Trim().ToUpperInvariant() ?? string.Empty;
+                    FormRequisitoSenderismo.NivelNombre = FormRequisitoSenderismo.NivelNombre?.Trim() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(FormRequisitoSenderismo.Id) ||
+                        string.IsNullOrWhiteSpace(FormRequisitoSenderismo.NivelCodigo) ||
+                        string.IsNullOrWhiteSpace(FormRequisitoSenderismo.NivelNombre))
                     {
-                        StatusBanner = "El ID y el Requisito son obligatorios.";
+                        StatusBanner = "El ID, el Código de Nivel y el Nombre del Nivel son obligatorios.";
+                        IsBannerVisible = true;
+                        return;
+                    }
+                    if (IsNewRecord && _allRequisitosSenderismo.Any(r =>
+                            string.Equals(r.Id, FormRequisitoSenderismo.Id, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(r.NivelCodigo, FormRequisitoSenderismo.NivelCodigo, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        StatusBanner = $"Ya existe un nivel con ID '{FormRequisitoSenderismo.Id}' o código '{FormRequisitoSenderismo.NivelCodigo}'.";
+                        IsBannerVisible = true;
                         return;
                     }
                     success = await _repository.SaveRequisitoSenderismoAsync(FormRequisitoSenderismo);
+                    if (success)
+                    {
+                        _requisitoBaseline = FormRequisitoSenderismo.Clone();
+                        HasUnsavedRequisitosChanges = false;
+                        HasPendingSwitchRequisito = false;
+                        // Mantener seleccionado el nivel guardado al recargar
+                        SelectedRequisitoSenderismo = FormRequisitoSenderismo.Clone();
+                    }
+                    break;
+
+                case ActiveTable.ReportesFalta:
+                    success = await ReporteWorkspace.SaveCurrentReporteAsync();
                     break;
             }
 
             if (success)
             {
-                StatusBanner = "Registro guardado exitosamente en API y base de datos local SQLite.";
-                if (CurrentTable != ActiveTable.Rutas)
+                bool wasNew = IsNewRecord;
+                bool syncedOnline = _repository.IsOnline;
+                string offlineStatus = StatusBanner;
+                IsNewRecord = false;
+                if (CurrentTable != ActiveTable.Rutas && CurrentTable != ActiveTable.ReportesFalta)
                 {
                     await LoadCurrentTableDataAsync();
                     SelectedTabIndex = 0; // Regresar al Grid
+                    if (syncedOnline)
+                    {
+                        StatusBanner = wasNew && CurrentTable == ActiveTable.Agrupaciones
+                            ? $"Agrupación '{FormAgrupacion.Nombre}' ({FormAgrupacion.IdAgrupacion}) agregada exitosamente en API y caché local SQLite."
+                            : "Registro guardado exitosamente en API y base de datos local SQLite.";
+                    }
+                    else
+                    {
+                        StatusBanner = offlineStatus;
+                    }
+                    IsBannerVisible = true;
                 }
                 else
                 {
-                    SelectedTabIndex = 1; // Para Rutas, PERMANECER en la Ficha de Ruta para continuar editando
+                    if (CurrentTable == ActiveTable.ReportesFalta)
+                    {
+                        await LoadCurrentTableDataAsync();
+                    }
+                    StatusBanner = "Registro guardado exitosamente en API y base de datos local SQLite.";
+                    SelectedTabIndex = 1; // Para Rutas y Reportes de Falta, permanecer en el formulario
                 }
             }
         }
@@ -2222,10 +2993,14 @@ public partial class DashboardViewModel : ViewModelBase
                     return;
                 }
                 var s = SelectedSenderista;
-                if (string.Equals(s.Rol, "O", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(s.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase))
+                if (!IsCurrentUserMasterUser && string.Equals(s.Rol, "O", StringComparison.OrdinalIgnoreCase))
                 {
                     StatusBanner = "Acción denegada: Un usuario con rol 'O' (Dueño / Super Administrador) no puede ser eliminado del sistema.";
+                    return;
+                }
+                if (string.Equals(s.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    StatusBanner = "Acción denegada: No puede eliminar su propia cuenta de usuario.";
                     return;
                 }
                 ShowDeleteConfirmation(
@@ -2281,79 +3056,12 @@ public partial class DashboardViewModel : ViewModelBase
                     StatusBanner = "Seleccione una agrupación para eliminar.";
                     return;
                 }
-                var a = SelectedAgrupacion;
-                ShowDeleteConfirmation(
-                    "Confirmar Eliminación de Agrupación",
-                    $"¿Está seguro de que desea eliminar la agrupación '{a.Nombre}' (ID: {a.IdAgrupacion})?",
-                    async () =>
-                    {
-                        IsLoading = true;
-                        try
-                        {
-                            await _repository.DeleteAgrupacionAsync(a.IdAgrupacion);
-                            await LoadCurrentTableDataAsync();
-                            StatusBanner = $"Agrupación '{a.IdAgrupacion}' eliminada.";
-                        }
-                        catch (Exception ex)
-                        {
-                            StatusBanner = $"Error al eliminar: {ex.Message}";
-                        }
-                        finally { IsLoading = false; }
-                    });
+                RequestDeleteAgrupacionWithImpact(SelectedAgrupacion);
                 break;
 
             case ActiveTable.Invitaciones:
-                if (SelectedInvitacion == null)
-                {
-                    StatusBanner = "Seleccione una invitación para eliminar.";
-                    return;
-                }
-                var inv = SelectedInvitacion;
-                ShowDeleteConfirmation(
-                    "Confirmar Eliminación de Convocatoria",
-                    $"¿Está seguro de que desea eliminar la invitación '{inv.Titulo}' (ID: {inv.IdInvitacion})?",
-                    async () =>
-                    {
-                        IsLoading = true;
-                        try
-                        {
-                            await _repository.DeleteInvitacionAsync(inv.IdInvitacion);
-                            await LoadCurrentTableDataAsync();
-                            StatusBanner = $"Invitación '{inv.IdInvitacion}' eliminada.";
-                        }
-                        catch (Exception ex)
-                        {
-                            StatusBanner = $"Error al eliminar: {ex.Message}";
-                        }
-                        finally { IsLoading = false; }
-                    });
-                break;
-
             case ActiveTable.Participantes:
-                if (SelectedParticipante == null)
-                {
-                    StatusBanner = "Seleccione un participante para eliminar.";
-                    return;
-                }
-                var part = SelectedParticipante;
-                ShowDeleteConfirmation(
-                    "Confirmar Eliminación de Participante",
-                    $"¿Está seguro de que desea eliminar al participante '{part.EmailSenderista}' de la convocatoria '{part.IdInvitacion}'?",
-                    async () =>
-                    {
-                        IsLoading = true;
-                        try
-                        {
-                            await _repository.DeleteParticipanteAsync(part.IdInvitacion, part.EmailSenderista);
-                            await LoadCurrentTableDataAsync();
-                            StatusBanner = $"Participante eliminado.";
-                        }
-                        catch (Exception ex)
-                        {
-                            StatusBanner = $"Error al eliminar: {ex.Message}";
-                        }
-                        finally { IsLoading = false; }
-                    });
+                StatusBanner = "Las invitaciones y participaciones son de solo lectura; solo pueden eliminarse en bloque al borrar su agrupación.";
                 break;
 
             case ActiveTable.FrasesDificultad:
@@ -2386,13 +3094,13 @@ public partial class DashboardViewModel : ViewModelBase
             case ActiveTable.RequisitosSenderismo:
                 if (SelectedRequisitoSenderismo == null)
                 {
-                    StatusBanner = "Seleccione un requisito para eliminar.";
+                    StatusBanner = "Seleccione un nivel de requisitos para eliminar.";
                     return;
                 }
                 var req = SelectedRequisitoSenderismo;
                 ShowDeleteConfirmation(
-                    "Confirmar Eliminación de Requisito",
-                    $"¿Está seguro de que desea eliminar el requisito '{req.Requisito}' (ID: {req.Id})?",
+                    "Confirmar Eliminación de Nivel de Requisitos",
+                    $"¿Está seguro de que desea eliminar los requisitos del nivel '{req.NivelNombre}' ({req.NivelCodigo}, ID: {req.Id})?",
                     async () =>
                     {
                         IsLoading = true;
@@ -2400,7 +3108,35 @@ public partial class DashboardViewModel : ViewModelBase
                         {
                             await _repository.DeleteRequisitoSenderismoAsync(req.Id);
                             await LoadCurrentTableDataAsync();
-                            StatusBanner = $"Requisito eliminado.";
+                            StatusBanner = $"Nivel de requisitos '{req.NivelNombre}' eliminado.";
+                        }
+                        catch (Exception ex)
+                        {
+                            StatusBanner = $"Error al eliminar: {ex.Message}";
+                        }
+                        finally { IsLoading = false; }
+                    });
+                break;
+
+            case ActiveTable.ReportesFalta:
+                if (SelectedReporteFalta == null)
+                {
+                    StatusBanner = "Seleccione un reporte de falta para eliminar.";
+                    return;
+                }
+                var rep = SelectedReporteFalta;
+                ShowDeleteConfirmation(
+                    "Confirmar Eliminación de Reporte de Falta",
+                    $"¿Está seguro de que desea eliminar permanentemente el reporte '{rep.Folio}' (ID: {rep.IdReporte})?",
+                    async () =>
+                    {
+                        IsLoading = true;
+                        try
+                        {
+                            await _repository.DeleteReporteFaltaAsync(rep.IdReporte);
+                            await LoadCurrentTableDataAsync();
+                            SelectedTabIndex = 0;
+                            StatusBanner = $"Reporte '{rep.Folio}' eliminado.";
                         }
                         catch (Exception ex)
                         {
@@ -2419,10 +3155,13 @@ public partial class DashboardViewModel : ViewModelBase
         {
             case ActiveTable.Senderistas:
                 if (string.IsNullOrWhiteSpace(FormSenderista.Email)) return;
-                if (string.Equals(FormSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase) ||
-                    IsEditingSelf ||
-                    string.Equals(FormSenderista.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase))
+                if (IsEditingSelf || string.Equals(FormSenderista.Email, CurrentUserEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    StatusBanner = "Acción denegada: No puede eliminar su propia cuenta de usuario.";
+                    return;
+                }
+                if (!IsCurrentUserMasterUser && (string.Equals(FormSenderista.Rol, "O", StringComparison.OrdinalIgnoreCase) ||
+                                                 string.Equals(_originalSenderistaRole, "O", StringComparison.OrdinalIgnoreCase)))
                 {
                     StatusBanner = "Acción denegada: Un usuario con rol 'O' (Dueño / Super Administrador) no puede ser eliminado del sistema.";
                     return;
@@ -2475,10 +3214,62 @@ public partial class DashboardViewModel : ViewModelBase
                     });
                 break;
 
+            case ActiveTable.Agrupaciones:
+                if (string.IsNullOrWhiteSpace(FormAgrupacion.IdAgrupacion)) return;
+                var agTarget = _allAgrupaciones.FirstOrDefault(x => string.Equals(x.IdAgrupacion, FormAgrupacion.IdAgrupacion, StringComparison.OrdinalIgnoreCase)) ?? FormAgrupacion;
+                RequestDeleteAgrupacionWithImpact(agTarget);
+                break;
+
             default:
                 DeleteSelected();
                 break;
         }
+    }
+
+    private void RequestDeleteAgrupacionWithImpact(Agrupacion a)
+    {
+        var invs = _allInvitaciones.Where(i => Agrupacion.MatchesAgrupacion(i.IdAgrupacion, a)).ToList();
+        var invIds = new HashSet<string>(invs.Select(i => i.IdInvitacion), StringComparer.OrdinalIgnoreCase);
+        int partCount = _allParticipantes.Count(p => invIds.Contains(p.IdInvitacion));
+        var members = _allSenderistas.Where(s => Agrupacion.MatchesAgrupacion(s.IdAgrupacion, a)).ToList();
+        int demoteCount = members.Count(s =>
+            string.Equals(s.Rol, "A", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Rol, "G", StringComparison.OrdinalIgnoreCase));
+        int routesCount = _allRutas.Count(r => Agrupacion.MatchesAgrupacion(r.Agrupacion, a));
+
+        string msg =
+            $"¿Está seguro de eliminar la agrupación '{a.Nombre}' (ID: {a.IdAgrupacion})?\n\n" +
+            $"Resumen del impacto automático:\n" +
+            $"• Se eliminarán en bloque {invs.Count} invitación(es) y {partCount} registro(s) de participación.\n" +
+            $"• {members.Count} miembro(s) pasarán a Independiente ({Agrupacion.IndependentCode}) y {demoteCount} usuario(s) con rol A/G bajarán a Senderista ('S').\n" +
+            $"• Las {routesCount} ruta(s) creadas por sus miembros NO se eliminarán; se marcarán como Independiente ({Agrupacion.IndependentCode}).";
+
+        ShowDeleteConfirmation(
+            "Confirmar Eliminación en Bloque de Agrupación",
+            msg,
+            async () =>
+            {
+                IsLoading = true;
+                try
+                {
+                    var res = await _repository.DeleteAgrupacionWithCascadeAsync(a);
+                    _allSenderistas = await _repository.GetSenderistasAsync(false);
+                    _allRutas = await _repository.GetRutasAsync(false);
+                    _allInvitaciones = await _repository.GetInvitacionesAsync(false);
+                    _allParticipantes = await _repository.GetParticipantesAsync(false);
+                    SelectedAgrupacion = null;
+                    SelectedTabIndex = 0;
+                    await LoadCurrentTableDataAsync(forceRefresh: true);
+                    StatusBanner = res.Message;
+                    IsBannerVisible = true;
+                }
+                catch (Exception ex)
+                {
+                    StatusBanner = $"Error al eliminar agrupación: {ex.Message}";
+                    IsBannerVisible = true;
+                }
+                finally { IsLoading = false; }
+            });
     }
 
     [RelayCommand]
@@ -2488,72 +3279,22 @@ public partial class DashboardViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void ExportCsv()
-    {
-        try
-        {
-            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            if (string.IsNullOrWhiteSpace(desktop))
-                desktop = AppDomain.CurrentDomain.BaseDirectory;
-
-            string fileName = $"export_{CurrentTable.ToString().ToLower()}_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
-            string path = Path.Combine(desktop, fileName);
-
-            var sb = new StringBuilder();
-            switch (CurrentTable)
-            {
-                case ActiveTable.Senderistas:
-                    sb.AppendLine("Email,Nombre,Telefono,Sexo,Nivel,FechaNacimiento,MinimoLongitudKm,Rol,Bloqueado");
-                    foreach (var s in FilteredSenderistas)
-                        sb.AppendLine($"\"{s.Email}\",\"{s.Nombre}\",\"{s.Telefono}\",\"{s.Sexo}\",\"{s.NivelSenderista}\",\"{s.FechaNacimiento}\",\"{s.MinimoLongitud ?? 0}\",\"{s.Rol}\",\"{s.Bloqueado}\"");
-                    break;
-                case ActiveTable.Rutas:
-                    sb.AppendLine("Id,Nombre,Fecha,DistanciaKm,EmailCreador,Publico,Agrupacion");
-                    foreach (var r in FilteredRutas)
-                        sb.AppendLine($"\"{r.Id}\",\"{r.Nombre}\",\"{r.Fecha}\",\"{r.DistanciaGps}\",\"{r.EmailCreador}\",\"{r.Publico}\",\"{r.Agrupacion}\"");
-                    break;
-                case ActiveTable.Agrupaciones:
-                    sb.AppendLine("IdAgrupacion,Nombre,Descripcion,Ciudad,Contacto,Clave");
-                    foreach (var a in FilteredAgrupaciones)
-                        sb.AppendLine($"\"{a.IdAgrupacion}\",\"{a.Nombre}\",\"{a.Descripcion}\",\"{a.Ciudad}\",\"{a.Contacto}\",\"{a.Clave}\"");
-                    break;
-                case ActiveTable.Invitaciones:
-                    sb.AppendLine("IdInvitacion,Titulo,IdRuta,FechaSalida,PuntoEncuentro,Agrupacion,Estado");
-                    foreach (var i in FilteredInvitaciones)
-                        sb.AppendLine($"\"{i.IdInvitacion}\",\"{i.Titulo}\",\"{i.IdRuta}\",\"{i.FechaSalida}\",\"{i.PuntoEncuentro}\",\"{i.IdAgrupacion}\",\"{i.Estado}\"");
-                    break;
-                case ActiveTable.Participantes:
-                    sb.AppendLine("IdInvitacion,EmailSenderista,Estado,FechaRegistro");
-                    foreach (var p in FilteredParticipantes)
-                        sb.AppendLine($"\"{p.IdInvitacion}\",\"{p.EmailSenderista}\",\"{p.Estado}\",\"{p.FechaRegistro}\"");
-                    break;
-                case ActiveTable.FrasesDificultad:
-                    sb.AppendLine("Id,Dificultad,Frase,Autor,Activa");
-                    foreach (var f in FilteredFrasesDificultad)
-                        sb.AppendLine($"\"{f.Id}\",\"{f.Dificultad}\",\"{f.Frase}\",\"{f.Autor}\",\"{f.Activa}\"");
-                    break;
-                case ActiveTable.RequisitosSenderismo:
-                    sb.AppendLine("Id,Categoria,Requisito,Descripcion,EsObligatorio,Activo");
-                    foreach (var rq in FilteredRequisitosSenderismo)
-                        sb.AppendLine($"\"{rq.Id}\",\"{rq.Categoria}\",\"{rq.Requisito}\",\"{rq.Descripcion}\",\"{rq.EsObligatorio}\",\"{rq.Activo}\"");
-                    break;
-            }
-
-            File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-            StatusBanner = $"Datos exportados exitosamente a: {path}";
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Error exportando CSV: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
     public void Logout()
     {
         _authService.Logout();
         Environment.Exit(0);
     }
+}
+
+public class AgrupacionInvitacionRow
+{
+    public string IdInvitacion { get; set; } = string.Empty;
+    public string FechaSalidaFormateada { get; set; } = string.Empty;
+    public string NombreRuta { get; set; } = string.Empty;
+    public string DescripcionRuta { get; set; } = string.Empty;
+    public int NumeroParticipantes { get; set; }
+    public bool EsFutura { get; set; }
+    public string ParticipantesBadge => $"👥 {NumeroParticipantes}";
 }
 
 public class RoleOption

@@ -97,8 +97,19 @@ public partial class Ruta : ObservableObject
     public string? Agrupacion
     {
         get => _agrupacion;
-        set => SetProperty(ref _agrupacion, value);
+        set
+        {
+            if (SetProperty(ref _agrupacion, value))
+            {
+                OnPropertyChanged(nameof(AgrupacionDisplay));
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string AgrupacionDisplay => Models.Agrupacion.IsIndependentCode(Agrupacion)
+        ? $"Independiente ({Models.Agrupacion.IndependentCode})"
+        : Agrupacion!;
 
     private string? _dificultad = "Moderada";
     [JsonIgnore]

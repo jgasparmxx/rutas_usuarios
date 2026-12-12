@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json.Serialization;
 using AdministracionSenderistas.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,6 +7,25 @@ namespace AdministracionSenderistas.Models;
 
 public partial class Agrupacion : ObservableObject
 {
+    /// <summary>
+    /// Código oficial utilizado en la aplicación Android para "No pertenezco a ninguna agrupación" / Independiente.
+    /// </summary>
+    public const string IndependentCode = "@&";
+
+    public static bool IsIndependentCode(string? value) =>
+        string.IsNullOrWhiteSpace(value) ||
+        string.Equals(value.Trim(), IndependentCode, StringComparison.OrdinalIgnoreCase);
+
+    public static bool MatchesAgrupacion(string? candidate, Agrupacion agrupacion)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || agrupacion == null) return false;
+        string clean = candidate.Trim();
+        return (!string.IsNullOrWhiteSpace(agrupacion.IdAgrupacion) &&
+                string.Equals(clean, agrupacion.IdAgrupacion.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+               (!string.IsNullOrWhiteSpace(agrupacion.Nombre) &&
+                string.Equals(clean, agrupacion.Nombre.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
     private string _idAgrupacion = string.Empty;
     [JsonPropertyName("id_agrupacion")]
     public string IdAgrupacion

@@ -10,8 +10,9 @@ public class UserSession
     public string Token { get; set; } = string.Empty;
     public bool IsAuthenticated { get; set; }
     public bool IsSuperUser => Role == "O";
+    public bool IsMasterUser { get; set; }
 
-    public string RoleDisplayName => Role switch
+    public string RoleDisplayName => IsMasterUser ? "Super Usuario Maestro" : Role switch
     {
         "O" => "Dueño / Superadministrador",
         "A" => "Administrador de Agrupación",

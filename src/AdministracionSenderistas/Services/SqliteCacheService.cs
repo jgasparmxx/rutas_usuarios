@@ -153,11 +153,45 @@ public class SqliteCacheService : ISqliteCacheService
 
             CREATE TABLE IF NOT EXISTS cache_requisitos_senderismo (
                 id TEXT PRIMARY KEY,
-                categoria TEXT NOT NULL,
-                requisito TEXT NOT NULL,
-                descripcion TEXT,
-                es_obligatorio INTEGER NOT NULL DEFAULT 1,
-                activo INTEGER NOT NULL DEFAULT 1,
+                nivel_codigo TEXT NOT NULL DEFAULT '',
+                nivel_nombre TEXT NOT NULL DEFAULT '',
+                descripcion_terreno TEXT,
+                equipo_requerido TEXT,
+                updated_at TEXT,
+                fupdate TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS cache_reportes_falta (
+                id_reporte INTEGER PRIMARY KEY,
+                folio TEXT NOT NULL,
+                reportante_nombre TEXT,
+                reportante_email TEXT,
+                reportante_telefono TEXT,
+                es_propietario_terreno INTEGER NOT NULL DEFAULT 0,
+                origen TEXT,
+                fecha_descubrimiento TEXT,
+                id_agrupacion_referencia TEXT,
+                agrupacion_referencia TEXT,
+                ruta_referencia TEXT,
+                punto_referencia TEXT,
+                tipo_falta TEXT,
+                descripcion_falta TEXT,
+                accion_solicitada TEXT,
+                evidencia_imagen BLOB,
+                estado TEXT NOT NULL DEFAULT 'R',
+                prioridad TEXT NOT NULL DEFAULT 'NORMAL',
+                id_ruta_investigada TEXT,
+                id_agrupacion_investigada TEXT,
+                email_infractor TEXT,
+                punto_indice_investigado INTEGER,
+                accion_aplicada TEXT,
+                notas_investigacion TEXT,
+                atendido_por TEXT,
+                notificado_email INTEGER NOT NULL DEFAULT 0,
+                fecha_notificacion TEXT,
+                fecha_registro TEXT,
+                fecha_atencion TEXT,
+                fecha_solucion TEXT,
                 updated_at TEXT,
                 fupdate TEXT
             );
@@ -280,6 +314,47 @@ public class SqliteCacheService : ISqliteCacheService
             }
             catch { }
         }
+
+        // Migración automática de cache_requisitos_senderismo al esquema real de PostgreSQL
+        // (nivel_codigo, nivel_nombre, descripcion_terreno, equipo_requerido)
+        try
+        {
+            bool hasNivelCodigo = false;
+            using (var pragmaCmd = conn.CreateCommand())
+            {
+                pragmaCmd.CommandText = "PRAGMA table_info(cache_requisitos_senderismo);";
+                using var pragmaReader = await pragmaCmd.ExecuteReaderAsync();
+                while (await pragmaReader.ReadAsync())
+                {
+                    if (!pragmaReader.IsDBNull(1) &&
+                        string.Equals(pragmaReader.GetString(1), "nivel_codigo", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasNivelCodigo = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hasNivelCodigo)
+            {
+                using var rebuildCmd = conn.CreateCommand();
+                rebuildCmd.CommandText = @"
+                    DROP TABLE IF EXISTS cache_requisitos_senderismo;
+                    CREATE TABLE cache_requisitos_senderismo (
+                        id TEXT PRIMARY KEY,
+                        nivel_codigo TEXT NOT NULL DEFAULT '',
+                        nivel_nombre TEXT NOT NULL DEFAULT '',
+                        descripcion_terreno TEXT,
+                        equipo_requerido TEXT,
+                        updated_at TEXT,
+                        fupdate TEXT
+                    );
+                    DELETE FROM cache_sync_meta WHERE table_name = 'requisitos_senderismo';
+                ";
+                await rebuildCmd.ExecuteNonQueryAsync();
+            }
+        }
+        catch { }
     }
 
     public async Task SetLastSyncTimeAsync(string tableName)
@@ -998,9 +1073,9 @@ public class SqliteCacheService : ISqliteCacheService
                 telefono = excluded.telefono,
                 email = excluded.email,
                 fecha_creacion = excluded.fecha_creacion,
-                descripcion = excluded.descripcion,
-                ciudad = excluded.ciudad,
-                contacto = excluded.contacto,
+                descripcion = COALESCE(excluded.descripcion, cache_agrupaciones.descripcion),
+                ciudad = COALESCE(excluded.ciudad, cache_agrupaciones.ciudad),
+                contacto = COALESCE(excluded.contacto, cache_agrupaciones.contacto),
                 clave = excluded.clave,
                 logo = excluded.logo,
                 updated_at = excluded.updated_at,
@@ -1050,6 +1125,22 @@ public class SqliteCacheService : ISqliteCacheService
         await conn.OpenAsync();
         using var transaction = conn.BeginTransaction();
 
+        var localExtras = new Dictionary<string, (string? Descripcion, string? Ciudad, string? Contacto)>(StringComparer.OrdinalIgnoreCase);
+        using (var readCmd = conn.CreateCommand())
+        {
+            readCmd.Transaction = transaction;
+            readCmd.CommandText = "SELECT id_agrupacion, descripcion, ciudad, contacto FROM cache_agrupaciones;";
+            using var reader = await readCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                string id = reader.GetString(0);
+                string? desc = reader.IsDBNull(1) ? null : reader.GetString(1);
+                string? ciudad = reader.IsDBNull(2) ? null : reader.GetString(2);
+                string? contacto = reader.IsDBNull(3) ? null : reader.GetString(3);
+                localExtras[id] = (desc, ciudad, contacto);
+            }
+        }
+
         using (var deleteCmd = conn.CreateCommand())
         {
             deleteCmd.Transaction = transaction;
@@ -1067,6 +1158,7 @@ public class SqliteCacheService : ISqliteCacheService
         string now = DateTime.UtcNow.ToString("o");
         foreach (var item in items)
         {
+            localExtras.TryGetValue(item.IdAgrupacion, out var extra);
             using var cmd = conn.CreateCommand();
             cmd.Transaction = transaction;
             cmd.CommandText = insertSql;
@@ -1076,9 +1168,9 @@ public class SqliteCacheService : ISqliteCacheService
             cmd.Parameters.AddWithValue("@telefono", (object?)item.Telefono ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@email", (object?)item.Email ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@fecha_creacion", (object?)item.FechaCreacion ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@descripcion", (object?)item.Descripcion ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@ciudad", (object?)item.Ciudad ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@contacto", (object?)item.Contacto ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@descripcion", (object?)(item.Descripcion ?? extra.Descripcion) ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ciudad", (object?)(item.Ciudad ?? extra.Ciudad) ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@contacto", (object?)(item.Contacto ?? extra.Contacto) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@clave", (object?)item.Clave ?? DBNull.Value);
             var pLogo = cmd.Parameters.Add("@logo", SqliteType.Blob);
             pLogo.Value = (object?)item.Logo ?? DBNull.Value;
@@ -1634,9 +1726,9 @@ public class SqliteCacheService : ISqliteCacheService
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT id, categoria, requisito, descripcion, es_obligatorio, activo, fupdate
+            SELECT id, nivel_codigo, nivel_nombre, descripcion_terreno, equipo_requerido, fupdate
             FROM cache_requisitos_senderismo
-            ORDER BY categoria, id;
+            ORDER BY CAST(id AS INTEGER) ASC, id ASC;
         ";
 
         using var reader = await cmd.ExecuteReaderAsync();
@@ -1645,12 +1737,11 @@ public class SqliteCacheService : ISqliteCacheService
             list.Add(new RequisitoSenderismo
             {
                 Id = reader.GetString(0),
-                Categoria = reader.GetString(1),
-                Requisito = reader.GetString(2),
-                Descripcion = reader.IsDBNull(3) ? null : reader.GetString(3),
-                EsObligatorio = reader.GetInt32(4) != 0,
-                Activo = reader.GetInt32(5) != 0,
-                Fupdate = reader.IsDBNull(6) ? null : reader.GetString(6)
+                NivelCodigo = reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                NivelNombre = reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                DescripcionTerreno = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+                EquipoRequerido = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                Fupdate = reader.IsDBNull(5) ? null : reader.GetString(5)
             });
         }
         return list;
@@ -1664,85 +1755,31 @@ public class SqliteCacheService : ISqliteCacheService
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
             INSERT INTO cache_requisitos_senderismo
-                (id, categoria, requisito, descripcion, es_obligatorio, activo, updated_at)
+                (id, nivel_codigo, nivel_nombre, descripcion_terreno, equipo_requerido, updated_at, fupdate)
             VALUES
-                (@id, @categoria, @requisito, @descripcion, @es_obligatorio, @activo, @updated_at)
+                (@id, @nivel_codigo, @nivel_nombre, @descripcion_terreno, @equipo_requerido, @updated_at, @fupdate)
             ON CONFLICT(id) DO UPDATE SET
-                categoria = excluded.categoria,
-                requisito = excluded.requisito,
-                descripcion = excluded.descripcion,
-                es_obligatorio = excluded.es_obligatorio,
-                activo = excluded.activo,
+                nivel_codigo = excluded.nivel_codigo,
+                nivel_nombre = excluded.nivel_nombre,
+                descripcion_terreno = excluded.descripcion_terreno,
+                equipo_requerido = excluded.equipo_requerido,
                 updated_at = excluded.updated_at,
                 fupdate = excluded.fupdate;
         ";
 
         cmd.Parameters.AddWithValue("@id", item.Id);
-        cmd.Parameters.AddWithValue("@categoria", item.Categoria ?? "General");
-        cmd.Parameters.AddWithValue("@requisito", item.Requisito ?? string.Empty);
-        cmd.Parameters.AddWithValue("@descripcion", (object?)item.Descripcion ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@es_obligatorio", item.EsObligatorio ? 1 : 0);
-        cmd.Parameters.AddWithValue("@activo", item.Activo ? 1 : 0);
+        cmd.Parameters.AddWithValue("@nivel_codigo", item.NivelCodigo ?? string.Empty);
+        cmd.Parameters.AddWithValue("@nivel_nombre", item.NivelNombre ?? string.Empty);
+        cmd.Parameters.AddWithValue("@descripcion_terreno", item.DescripcionTerreno ?? string.Empty);
+        cmd.Parameters.AddWithValue("@equipo_requerido", item.EquipoRequerido ?? string.Empty);
         cmd.Parameters.AddWithValue("@updated_at", DateTime.UtcNow.ToString("o"));
         cmd.Parameters.AddWithValue("@fupdate", (object?)item.Fupdate ?? DBNull.Value);
 
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task UpsertManyrequisitos_senderismoAsync(IEnumerable<RequisitoSenderismo> items)
-    {
-        using var conn = CreateConnection();
-        await conn.OpenAsync();
-
-        using var transaction = conn.BeginTransaction();
-        string cmdText = @"
-            INSERT INTO cache_requisitos_senderismo
-                (id, categoria, requisito, descripcion, es_obligatorio, activo, updated_at)
-            VALUES
-                (@id, @categoria, @requisito, @descripcion, @es_obligatorio, @activo, @updated_at)
-            ON CONFLICT(id) DO UPDATE SET
-                categoria = excluded.categoria,
-                requisito = excluded.requisito,
-                descripcion = excluded.descripcion,
-                es_obligatorio = excluded.es_obligatorio,
-                activo = excluded.activo,
-                updated_at = excluded.updated_at,
-                fupdate = excluded.fupdate;
-        ";
-        foreach (var item in items)
-        {
-            using var cmd = conn.CreateCommand();
-            cmd.Transaction = transaction;
-            cmd.CommandText = cmdText;
-        cmd.CommandText = @"
-            INSERT INTO cache_requisitos_senderismo
-                (id, categoria, requisito, descripcion, es_obligatorio, activo, updated_at)
-            VALUES
-                (@id, @categoria, @requisito, @descripcion, @es_obligatorio, @activo, @updated_at)
-            ON CONFLICT(id) DO UPDATE SET
-                categoria = excluded.categoria,
-                requisito = excluded.requisito,
-                descripcion = excluded.descripcion,
-                es_obligatorio = excluded.es_obligatorio,
-                activo = excluded.activo,
-                updated_at = excluded.updated_at,
-                fupdate = excluded.fupdate;
-        ";
-
-        cmd.Parameters.AddWithValue("@id", item.Id);
-        cmd.Parameters.AddWithValue("@categoria", item.Categoria ?? "General");
-        cmd.Parameters.AddWithValue("@requisito", item.Requisito ?? string.Empty);
-        cmd.Parameters.AddWithValue("@descripcion", (object?)item.Descripcion ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@es_obligatorio", item.EsObligatorio ? 1 : 0);
-        cmd.Parameters.AddWithValue("@activo", item.Activo ? 1 : 0);
-        cmd.Parameters.AddWithValue("@updated_at", DateTime.UtcNow.ToString("o"));
-        cmd.Parameters.AddWithValue("@fupdate", (object?)item.Fupdate ?? DBNull.Value);
-
-        await cmd.ExecuteNonQueryAsync();
-        }
-        await transaction.CommitAsync();
-        await SetLastSyncTimeAsync("requisitos_senderismo");
-    }
+    public Task UpsertManyrequisitos_senderismoAsync(IEnumerable<RequisitoSenderismo> items)
+        => UpsertManyRequisitosSenderismoAsync(items);
 
     public async Task DeleteRequisitoSenderismoAsync(string id)
     {
@@ -1770,9 +1807,9 @@ public class SqliteCacheService : ISqliteCacheService
 
         string insertSql = @"
             INSERT INTO cache_requisitos_senderismo
-                (id, categoria, requisito, descripcion, es_obligatorio, activo, updated_at)
+                (id, nivel_codigo, nivel_nombre, descripcion_terreno, equipo_requerido, updated_at, fupdate)
             VALUES
-                (@id, @categoria, @requisito, @descripcion, @es_obligatorio, @activo, @updated_at);
+                (@id, @nivel_codigo, @nivel_nombre, @descripcion_terreno, @equipo_requerido, @updated_at, @fupdate);
         ";
 
         string now = DateTime.UtcNow.ToString("o");
@@ -1782,11 +1819,10 @@ public class SqliteCacheService : ISqliteCacheService
             cmd.Transaction = transaction;
             cmd.CommandText = insertSql;
             cmd.Parameters.AddWithValue("@id", item.Id);
-            cmd.Parameters.AddWithValue("@categoria", item.Categoria ?? "General");
-            cmd.Parameters.AddWithValue("@requisito", item.Requisito ?? string.Empty);
-            cmd.Parameters.AddWithValue("@descripcion", (object?)item.Descripcion ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@es_obligatorio", item.EsObligatorio ? 1 : 0);
-            cmd.Parameters.AddWithValue("@activo", item.Activo ? 1 : 0);
+            cmd.Parameters.AddWithValue("@nivel_codigo", item.NivelCodigo ?? string.Empty);
+            cmd.Parameters.AddWithValue("@nivel_nombre", item.NivelNombre ?? string.Empty);
+            cmd.Parameters.AddWithValue("@descripcion_terreno", item.DescripcionTerreno ?? string.Empty);
+            cmd.Parameters.AddWithValue("@equipo_requerido", item.EquipoRequerido ?? string.Empty);
             cmd.Parameters.AddWithValue("@updated_at", now);
             cmd.Parameters.AddWithValue("@fupdate", (object?)item.Fupdate ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
@@ -1841,15 +1877,14 @@ public async Task UpsertManyRequisitosSenderismoAsync(IEnumerable<RequisitoSende
         using var transaction = conn.BeginTransaction();
         string cmdText = @"
             INSERT INTO cache_requisitos_senderismo
-                (id, categoria, requisito, descripcion, es_obligatorio, activo, updated_at)
+                (id, nivel_codigo, nivel_nombre, descripcion_terreno, equipo_requerido, updated_at, fupdate)
             VALUES
-                (@id, @categoria, @requisito, @descripcion, @es_obligatorio, @activo, @updated_at)
+                (@id, @nivel_codigo, @nivel_nombre, @descripcion_terreno, @equipo_requerido, @updated_at, @fupdate)
             ON CONFLICT(id) DO UPDATE SET
-                categoria = excluded.categoria,
-                requisito = excluded.requisito,
-                descripcion = excluded.descripcion,
-                es_obligatorio = excluded.es_obligatorio,
-                activo = excluded.activo,
+                nivel_codigo = excluded.nivel_codigo,
+                nivel_nombre = excluded.nivel_nombre,
+                descripcion_terreno = excluded.descripcion_terreno,
+                equipo_requerido = excluded.equipo_requerido,
                 updated_at = excluded.updated_at,
                 fupdate = excluded.fupdate;
         ";
@@ -1859,17 +1894,240 @@ public async Task UpsertManyRequisitosSenderismoAsync(IEnumerable<RequisitoSende
             cmd.Transaction = transaction;
             cmd.CommandText = cmdText;
             cmd.Parameters.AddWithValue("@id", item.Id);
-            cmd.Parameters.AddWithValue("@categoria", item.Categoria ?? "General");
-            cmd.Parameters.AddWithValue("@requisito", item.Requisito ?? string.Empty);
-            cmd.Parameters.AddWithValue("@descripcion", (object?)item.Descripcion ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@es_obligatorio", item.EsObligatorio ? 1 : 0);
-            cmd.Parameters.AddWithValue("@activo", item.Activo ? 1 : 0);
+            cmd.Parameters.AddWithValue("@nivel_codigo", item.NivelCodigo ?? string.Empty);
+            cmd.Parameters.AddWithValue("@nivel_nombre", item.NivelNombre ?? string.Empty);
+            cmd.Parameters.AddWithValue("@descripcion_terreno", item.DescripcionTerreno ?? string.Empty);
+            cmd.Parameters.AddWithValue("@equipo_requerido", item.EquipoRequerido ?? string.Empty);
             cmd.Parameters.AddWithValue("@updated_at", DateTime.UtcNow.ToString("o"));
             cmd.Parameters.AddWithValue("@fupdate", (object?)item.Fupdate ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
         }
         await transaction.CommitAsync();
         await SetLastSyncTimeAsync("requisitos_senderismo");
+    }
+
+    // --- Reportes de Falta ---
+    public async Task<List<ReporteFalta>> GetReportesFaltaAsync()
+    {
+        var list = new List<ReporteFalta>();
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT id_reporte, folio, reportante_nombre, reportante_email, reportante_telefono,
+                   es_propietario_terreno, origen, fecha_descubrimiento, id_agrupacion_referencia,
+                   agrupacion_referencia, ruta_referencia, punto_referencia, tipo_falta,
+                   descripcion_falta, accion_solicitada, evidencia_imagen, estado, prioridad,
+                   id_ruta_investigada, id_agrupacion_investigada, email_infractor,
+                   punto_indice_investigado, accion_aplicada, notas_investigacion, atendido_por,
+                   notificado_email, fecha_notificacion, fecha_registro, fecha_atencion,
+                   fecha_solucion, fupdate
+            FROM cache_reportes_falta
+            ORDER BY id_reporte DESC;
+        ";
+
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            byte[]? evidenciaBytes = null;
+            if (!reader.IsDBNull(15))
+            {
+                var val = reader.GetValue(15);
+                if (val is byte[] b) evidenciaBytes = b;
+            }
+
+            list.Add(new ReporteFalta
+            {
+                IdReporte = reader.GetInt64(0),
+                Folio = reader.IsDBNull(1) ? string.Empty : reader.GetString(1),
+                ReportanteNombre = reader.IsDBNull(2) ? null : reader.GetString(2),
+                ReportanteEmail = reader.IsDBNull(3) ? null : reader.GetString(3),
+                ReportanteTelefono = reader.IsDBNull(4) ? null : reader.GetString(4),
+                EsPropietarioTerreno = !reader.IsDBNull(5) && reader.GetInt32(5) != 0,
+                Origen = reader.IsDBNull(6) ? "WEB" : reader.GetString(6),
+                FechaDescubrimiento = reader.IsDBNull(7) ? null : reader.GetString(7),
+                IdAgrupacionReferencia = reader.IsDBNull(8) ? null : reader.GetString(8),
+                AgrupacionReferencia = reader.IsDBNull(9) ? null : reader.GetString(9),
+                RutaReferencia = reader.IsDBNull(10) ? null : reader.GetString(10),
+                PuntoReferencia = reader.IsDBNull(11) ? null : reader.GetString(11),
+                TipoFalta = reader.IsDBNull(12) ? null : reader.GetString(12),
+                DescripcionFalta = reader.IsDBNull(13) ? null : reader.GetString(13),
+                AccionSolicitada = reader.IsDBNull(14) ? null : reader.GetString(14),
+                EvidenciaImagen = evidenciaBytes,
+                Estado = reader.IsDBNull(16) ? "R" : reader.GetString(16),
+                Prioridad = reader.IsDBNull(17) ? "NORMAL" : reader.GetString(17),
+                IdRutaInvestigada = reader.IsDBNull(18) ? null : reader.GetString(18),
+                IdAgrupacionInvestigada = reader.IsDBNull(19) ? null : reader.GetString(19),
+                EmailInfractor = reader.IsDBNull(20) ? null : reader.GetString(20),
+                PuntoIndiceInvestigado = reader.IsDBNull(21) ? null : reader.GetInt32(21),
+                AccionAplicada = reader.IsDBNull(22) ? null : reader.GetString(22),
+                NotasInvestigacion = reader.IsDBNull(23) ? null : reader.GetString(23),
+                AtendidoPor = reader.IsDBNull(24) ? null : reader.GetString(24),
+                NotificadoEmail = !reader.IsDBNull(25) && reader.GetInt32(25) != 0,
+                FechaNotificacion = reader.IsDBNull(26) ? null : reader.GetString(26),
+                FechaRegistro = reader.IsDBNull(27) ? null : reader.GetString(27),
+                FechaAtencion = reader.IsDBNull(28) ? null : reader.GetString(28),
+                FechaSolucion = reader.IsDBNull(29) ? null : reader.GetString(29),
+                Fupdate = reader.IsDBNull(30) ? null : reader.GetString(30)
+            });
+        }
+        return list;
+    }
+
+    private const string UpsertReporteFaltaSql = @"
+        INSERT INTO cache_reportes_falta
+            (id_reporte, folio, reportante_nombre, reportante_email, reportante_telefono,
+             es_propietario_terreno, origen, fecha_descubrimiento, id_agrupacion_referencia,
+             agrupacion_referencia, ruta_referencia, punto_referencia, tipo_falta,
+             descripcion_falta, accion_solicitada, evidencia_imagen, estado, prioridad,
+             id_ruta_investigada, id_agrupacion_investigada, email_infractor,
+             punto_indice_investigado, accion_aplicada, notas_investigacion, atendido_por,
+             notificado_email, fecha_notificacion, fecha_registro, fecha_atencion,
+             fecha_solucion, updated_at, fupdate)
+        VALUES
+            (@id_reporte, @folio, @reportante_nombre, @reportante_email, @reportante_telefono,
+             @es_propietario_terreno, @origen, @fecha_descubrimiento, @id_agrupacion_referencia,
+             @agrupacion_referencia, @ruta_referencia, @punto_referencia, @tipo_falta,
+             @descripcion_falta, @accion_solicitada, @evidencia_imagen, @estado, @prioridad,
+             @id_ruta_investigada, @id_agrupacion_investigada, @email_infractor,
+             @punto_indice_investigado, @accion_aplicada, @notas_investigacion, @atendido_por,
+             @notificado_email, @fecha_notificacion, @fecha_registro, @fecha_atencion,
+             @fecha_solucion, @updated_at, @fupdate)
+        ON CONFLICT(id_reporte) DO UPDATE SET
+            folio = excluded.folio,
+            reportante_nombre = excluded.reportante_nombre,
+            reportante_email = excluded.reportante_email,
+            reportante_telefono = excluded.reportante_telefono,
+            es_propietario_terreno = excluded.es_propietario_terreno,
+            origen = excluded.origen,
+            fecha_descubrimiento = excluded.fecha_descubrimiento,
+            id_agrupacion_referencia = excluded.id_agrupacion_referencia,
+            agrupacion_referencia = excluded.agrupacion_referencia,
+            ruta_referencia = excluded.ruta_referencia,
+            punto_referencia = excluded.punto_referencia,
+            tipo_falta = excluded.tipo_falta,
+            descripcion_falta = excluded.descripcion_falta,
+            accion_solicitada = excluded.accion_solicitada,
+            evidencia_imagen = COALESCE(excluded.evidencia_imagen, cache_reportes_falta.evidencia_imagen),
+            estado = excluded.estado,
+            prioridad = excluded.prioridad,
+            id_ruta_investigada = excluded.id_ruta_investigada,
+            id_agrupacion_investigada = excluded.id_agrupacion_investigada,
+            email_infractor = excluded.email_infractor,
+            punto_indice_investigado = excluded.punto_indice_investigado,
+            accion_aplicada = excluded.accion_aplicada,
+            notas_investigacion = excluded.notas_investigacion,
+            atendido_por = excluded.atendido_por,
+            notificado_email = excluded.notificado_email,
+            fecha_notificacion = excluded.fecha_notificacion,
+            fecha_registro = excluded.fecha_registro,
+            fecha_atencion = excluded.fecha_atencion,
+            fecha_solucion = excluded.fecha_solucion,
+            updated_at = excluded.updated_at,
+            fupdate = excluded.fupdate;
+    ";
+
+    private static void BindReporteFaltaParameters(SqliteCommand cmd, ReporteFalta item, string now)
+    {
+        cmd.Parameters.AddWithValue("@id_reporte", item.IdReporte);
+        cmd.Parameters.AddWithValue("@folio", item.Folio ?? string.Empty);
+        cmd.Parameters.AddWithValue("@reportante_nombre", (object?)item.ReportanteNombre ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@reportante_email", (object?)item.ReportanteEmail ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@reportante_telefono", (object?)item.ReportanteTelefono ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@es_propietario_terreno", item.EsPropietarioTerreno ? 1 : 0);
+        cmd.Parameters.AddWithValue("@origen", (object?)item.Origen ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@fecha_descubrimiento", (object?)item.FechaDescubrimiento ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@id_agrupacion_referencia", (object?)item.IdAgrupacionReferencia ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@agrupacion_referencia", (object?)item.AgrupacionReferencia ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ruta_referencia", (object?)item.RutaReferencia ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@punto_referencia", (object?)item.PuntoReferencia ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@tipo_falta", (object?)item.TipoFalta ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@descripcion_falta", (object?)item.DescripcionFalta ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@accion_solicitada", (object?)item.AccionSolicitada ?? DBNull.Value);
+        var pImg = cmd.Parameters.Add("@evidencia_imagen", SqliteType.Blob);
+        pImg.Value = (object?)item.EvidenciaImagen ?? DBNull.Value;
+        cmd.Parameters.AddWithValue("@estado", string.IsNullOrWhiteSpace(item.Estado) ? "R" : item.Estado);
+        cmd.Parameters.AddWithValue("@prioridad", string.IsNullOrWhiteSpace(item.Prioridad) ? "NORMAL" : item.Prioridad);
+        cmd.Parameters.AddWithValue("@id_ruta_investigada", (object?)item.IdRutaInvestigada ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@id_agrupacion_investigada", (object?)item.IdAgrupacionInvestigada ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@email_infractor", (object?)item.EmailInfractor ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@punto_indice_investigado", (object?)item.PuntoIndiceInvestigado ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@accion_aplicada", (object?)item.AccionAplicada ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@notas_investigacion", (object?)item.NotasInvestigacion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@atendido_por", (object?)item.AtendidoPor ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@notificado_email", item.NotificadoEmail ? 1 : 0);
+        cmd.Parameters.AddWithValue("@fecha_notificacion", (object?)item.FechaNotificacion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@fecha_registro", (object?)item.FechaRegistro ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@fecha_atencion", (object?)item.FechaAtencion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@fecha_solucion", (object?)item.FechaSolucion ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@updated_at", now);
+        cmd.Parameters.AddWithValue("@fupdate", (object?)item.Fupdate ?? DBNull.Value);
+    }
+
+    public async Task UpsertReporteFaltaAsync(ReporteFalta item)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = UpsertReporteFaltaSql;
+        BindReporteFaltaParameters(cmd, item, DateTime.UtcNow.ToString("o"));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task UpsertManyReportesFaltaAsync(IEnumerable<ReporteFalta> items)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var transaction = conn.BeginTransaction();
+        string now = DateTime.UtcNow.ToString("o");
+        foreach (var item in items)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = UpsertReporteFaltaSql;
+            BindReporteFaltaParameters(cmd, item, now);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await transaction.CommitAsync();
+        await SetLastSyncTimeAsync("reporte_falta");
+    }
+
+    public async Task DeleteReporteFaltaAsync(long idReporte)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM cache_reportes_falta WHERE id_reporte = @id;";
+        cmd.Parameters.AddWithValue("@id", idReporte);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task ReplaceReportesFaltaAsync(IEnumerable<ReporteFalta> items)
+    {
+        using var conn = CreateConnection();
+        await conn.OpenAsync();
+        using var transaction = conn.BeginTransaction();
+
+        using (var del = conn.CreateCommand())
+        {
+            del.Transaction = transaction;
+            del.CommandText = "DELETE FROM cache_reportes_falta;";
+            await del.ExecuteNonQueryAsync();
+        }
+
+        string now = DateTime.UtcNow.ToString("o");
+        foreach (var item in items)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = UpsertReporteFaltaSql;
+            BindReporteFaltaParameters(cmd, item, now);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
+        await SetLastSyncTimeAsync("reporte_falta");
     }
 
 }

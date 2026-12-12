@@ -1,0 +1,660 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:AdministracionSenderistas.Views"
+        xmlns:vm="using:AdministracionSenderistas.ViewModels"
+        xmlns:inv="using:AdministracionSenderistas.ViewModels.Investigation"
+        x:Class="AdministracionSenderistas.Views.Investigation.RutaInvestigationWindow"
+        x:DataType="inv:RutaInvestigationViewModel"
+        Title="🗺️ Investigador Independiente: Rutas, Creador, Faros y Mapa"
+        Width="1260"
+        Height="780"
+        MinWidth="960"
+        MinHeight="640"
+        Background="#0B0F19"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+
+            <!-- CONTEXT BANNER DEL REPORTE ACTIVO -->
+            <Border Grid.Row="0"
+                    Background="#16253B"
+                    BorderBrush="#0284C7"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,8"
+                    Margin="0,0,0,10">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <TextBlock Grid.Column="0" Text="🕵️" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding ReporteHeaderSummary}"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   Foreground="#E0F2FE"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="11"
+                                   Foreground="#7DD3FC"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <ProgressBar Grid.Column="2"
+                                 IsIndeterminate="True"
+                                 IsVisible="{Binding IsBusy}"
+                                 Width="100"
+                                 Height="4"
+                                 Margin="12,0,0,0"
+                                 VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- CUERPO PRINCIPAL: IZQ LISTA DE RUTAS CON CREADOR | DER DETALLE, FAROS Y MAPA -->
+            <Grid Grid.Row="1" ColumnDefinitions="360,*">
+
+                <!-- COLUMNA IZQUIERDA: BUSCADOR PROFUNDO + LISTA DE RUTAS -->
+                <Border Grid.Column="0"
+                        Background="#131B2B"
+                        BorderBrush="#253248"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10"
+                        Margin="0,0,12,0">
+                    <Grid RowDefinitions="Auto,Auto,*">
+                        <TextBlock Grid.Row="0"
+                                   Text="🔍 Buscar Ruta, Creador o Texto de Faro"
+                                   FontWeight="Bold"
+                                   FontSize="12"
+                                   Foreground="#F8FAFC"
+                                   Margin="0,0,0,6" />
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding SearchQuery, Mode=TwoWay}"
+                                     Watermark="Nombre, ID, creador, agrupación o faro..."
+                                     FontSize="12" />
+                            <Button Grid.Column="1"
+                                    Classes="secondary"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Content="✕"
+                                    Margin="6,0,0,0"
+                                    Padding="8,6"
+                                    ToolTip.Tip="Limpiar búsqueda" />
+                        </Grid>
+
+                        <ListBox Grid.Row="2"
+                                 ItemsSource="{Binding FilteredRutas}"
+                                 SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                                 Background="#0B0F19"
+                                 BorderBrush="#1E293B"
+                                 BorderThickness="1"
+                                 CornerRadius="6">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="inv:RutaInvestigationListItem">
+                                    <Border Background="#131B2B"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8"
+                                            Margin="0,2">
+                                        <StackPanel Spacing="3">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Ruta.Nombre}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12"
+                                                           Foreground="#F8FAFC"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding PublicoBadge}"
+                                                           FontSize="10"
+                                                           Foreground="#38BDF8"
+                                                           Margin="6,0,0,0" />
+                                            </Grid>
+                                            <TextBlock FontSize="10" Foreground="#94A3B8">
+                                                <Run Text="ID: " />
+                                                <Run Text="{Binding Ruta.Id}" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                                <Run Text=" • " />
+                                                <Run Text="{Binding Ruta.DistanciaKmFormateada}" />
+                                                <Run Text=" • " />
+                                                <Run Text="{Binding PuntosCount}" />
+                                                <Run Text=" faros" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding CreadorDisplay, StringFormat='👤 {0}'}"
+                                                       FontSize="10"
+                                                       Foreground="#34D399"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding AgrupacionTexto, StringFormat='🏛 {0}'}"
+                                                       FontSize="10"
+                                                       Foreground="#64748B"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- COLUMNA DERECHA: FICHA CREADOR + ACCIONES RUTA + FAROS + MAPA -->
+                <Border Grid.Column="1"
+                        Background="#131B2B"
+                        BorderBrush="#253248"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12">
+                    <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasSelectedRuta}">
+
+                        <!-- TARJETA SUPERIOR: RESUMEN DE RUTA, CREADOR INCLUIDO Y ACCIONES DIRECTAS -->
+                        <Border Grid.Row="0"
+                                Background="#0F172A"
+                                BorderBrush="#334155"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12"
+                                Margin="0,0,0,10">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding SelectedItem.Ruta.Nombre}"
+                                                       FontWeight="Bold"
+                                                       FontSize="15"
+                                                       Foreground="#F8FAFC" />
+                                            <Border Background="#1E293B" CornerRadius="4" Padding="6,2">
+                                                <TextBlock Text="{Binding SelectedItem.Ruta.Id, StringFormat='ID: {0}'}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#38BDF8" />
+                                            </Border>
+                                            <Border Background="#064E3B" CornerRadius="4" Padding="6,2">
+                                                <TextBlock Text="{Binding SelectedItem.PublicoBadge}"
+                                                           FontSize="11"
+                                                           Foreground="#6EE7B7" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock FontSize="11" Foreground="#CBD5E1">
+                                            <Run Text="👤 Creador: " Foreground="#94A3B8" />
+                                            <Run Text="{Binding SelectedItem.CreadorDisplay}" FontWeight="SemiBold" Foreground="#34D399" />
+                                            <Run Text=" | Tel: " Foreground="#94A3B8" />
+                                            <Run Text="{Binding SelectedItem.CreadorTelefono}" />
+                                            <Run Text=" | Agrupación: " Foreground="#94A3B8" />
+                                            <Run Text="{Binding SelectedItem.AgrupacionTexto}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding SelectedItem.Ruta.Descripcion}"
+                                                   FontSize="11"
+                                                   Foreground="#94A3B8"
+                                                   TextWrapping="Wrap"
+                                                   MaxLines="2" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- ACCIONES RÁPIDAS SOBRE LA RUTA Y EL CREADOR -->
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="primary"
+                                            Command="{Binding LinkSelectedRutaToReportCommand}"
+                                            Padding="10,6"
+                                            Margin="0,0,6,4"
+                                            ToolTip.Tip="Vincular esta ruta y su creador al reporte de falta activo">
+                                        <TextBlock Text="📌 Vincular Ruta y Creador al Reporte" FontSize="11" FontWeight="Bold" />
+                                    </Button>
+
+                                    <Button Classes="secondary"
+                                            Command="{Binding OpenCreatorInSenderistasCommand}"
+                                            Padding="10,6"
+                                            Margin="0,0,6,4"
+                                            ToolTip.Tip="Abrir la ventana de Senderistas filtrada en el creador de esta ruta">
+                                        <TextBlock Text="👤 Investigar / Sancionar Creador" FontSize="11" />
+                                    </Button>
+
+                                    <Button Classes="secondary"
+                                            Command="{Binding ToggleRutaPublicoCommand}"
+                                            Padding="10,6"
+                                            Margin="0,0,6,4"
+                                            ToolTip.Tip="Ocultar la ruta como privada o restaurarla a pública">
+                                        <TextBlock Text="{Binding TogglePublicoButtonText}" FontSize="11" />
+                                    </Button>
+
+                                    <Button Classes="danger"
+                                            Command="{Binding RequestDeleteRouteCommand}"
+                                            Padding="10,6"
+                                            Margin="0,0,6,4"
+                                            ToolTip.Tip="Eliminar definitivamente esta ruta completa si la ruta es culpable">
+                                        <TextBlock Text="🗑️ Eliminar Ruta Completa" FontSize="11" FontWeight="Bold" />
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- PESTAÑAS: FAROS Y FOTOS | MAPA INTERACTIVO -->
+                        <TabControl Grid.Row="1" SelectedIndex="{Binding DetailTabIndex, Mode=TwoWay}">
+                            <TabItem Header="📍 Faros y Fotos (Moderar / Vincular)">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                                    <StackPanel Spacing="8">
+                                        <Border Background="#0B0F19"
+                                                BorderBrush="#1E293B"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="16"
+                                                IsVisible="{Binding !CurrentPuntoItems.Count}">
+                                            <TextBlock Text="ℹ Esta ruta no contiene faros registrados o desencriptados."
+                                                       Foreground="#64748B"
+                                                       HorizontalAlignment="Center" />
+                                        </Border>
+
+                                        <ItemsControl ItemsSource="{Binding CurrentPuntoItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PuntoRutaItem">
+                                                    <Border Background="#0F172A"
+                                                            BorderBrush="#1E293B"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Padding="10"
+                                                            Margin="0,0,0,8">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                                            <Border Grid.Column="0"
+                                                                    Width="32" Height="32"
+                                                                    CornerRadius="16"
+                                                                    Background="#1E293B"
+                                                                    BorderBrush="#F59E0B"
+                                                                    BorderThickness="1.5"
+                                                                    Margin="0,0,10,0"
+                                                                    VerticalAlignment="Top">
+                                                                <TextBlock Text="{Binding Index}"
+                                                                           Foreground="#F59E0B"
+                                                                           FontWeight="Bold"
+                                                                           FontSize="12"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                            </Border>
+
+                                                            <StackPanel Grid.Column="1" Spacing="5">
+                                                                <WrapPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Index, StringFormat='Punto #{0}'}"
+                                                                               FontWeight="SemiBold"
+                                                                               FontSize="12"
+                                                                               Foreground="#F8FAFC"
+                                                                               VerticalAlignment="Center"
+                                                                               Margin="0,0,8,2" />
+                                                                    <Border Background="{Binding TipoPuntoFondo}"
+                                                                            BorderBrush="{Binding TipoPuntoColor}"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="4"
+                                                                            Padding="7,2"
+                                                                            Margin="0,0,6,2"
+                                                                            VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding TipoPuntoBadge}"
+                                                                                   FontSize="10"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="{Binding TipoPuntoColor}" />
+                                                                    </Border>
+                                                                    <Border Background="#282208"
+                                                                            BorderBrush="#EAB308"
+                                                                            BorderThickness="1"
+                                                                            CornerRadius="4"
+                                                                            Padding="6,2"
+                                                                            Margin="0,0,6,2"
+                                                                            IsVisible="{Binding HasPendingPhotoRotation}">
+                                                                        <TextBlock Text="{Binding PendingRotationBadge}" FontSize="10" Foreground="#FDE047" FontWeight="SemiBold" />
+                                                                    </Border>
+                                                                </WrapPanel>
+
+                                                                <Grid ColumnDefinitions="175,*">
+                                                                    <ComboBox Grid.Column="0"
+                                                                              ItemsSource="{Binding AvailableTiposPunto}"
+                                                                              SelectedItem="{Binding SelectedTipoPunto, Mode=TwoWay}"
+                                                                              IsEnabled="{Binding CanEditAsOwner}"
+                                                                              HorizontalAlignment="Stretch"
+                                                                              MinHeight="30"
+                                                                              Margin="0,0,6,0"
+                                                                              FontSize="11" />
+                                                                    <TextBox Grid.Column="1"
+                                                                             Text="{Binding DescripcionEditable, Mode=TwoWay}"
+                                                                             IsReadOnly="{Binding !CanEditAsOwner}"
+                                                                             Watermark="Descripción del punto..."
+                                                                             TextWrapping="Wrap"
+                                                                             MinHeight="30"
+                                                                             FontSize="12"
+                                                                             Background="#0B0F19"
+                                                                             Foreground="#F1F5F9"
+                                                                             BorderBrush="#334155"
+                                                                             Padding="8,4" />
+                                                                </Grid>
+
+                                                                <TextBlock Text="{Binding CoordenadasFormateadas}"
+                                                                           FontSize="10"
+                                                                           Foreground="#64748B" />
+
+                                                                <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                    <Button Classes="primary"
+                                                                            Command="{Binding $parent[Window].((inv:RutaInvestigationViewModel)DataContext).LinkPuntoToReportCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            Padding="8,4"
+                                                                            Margin="0,0,6,4"
+                                                                            ToolTip.Tip="Vincular este faro específico al reporte de falta">
+                                                                        <TextBlock Text="📌 Vincular Faro" FontSize="10" FontWeight="Bold" />
+                                                                    </Button>
+
+                                                                    <Button Classes="primary"
+                                                                            Command="{Binding SavePuntoToCloudCommand}"
+                                                                            IsVisible="{Binding CanEditAsOwner}"
+                                                                            IsEnabled="{Binding !IsSavingCloud}"
+                                                                            Padding="8,4"
+                                                                            Margin="0,0,6,4"
+                                                                            ToolTip.Tip="Subir descripción y/o foto girada a la nube">
+                                                                        <TextBlock Text="☁️ Subir a Nube" FontSize="10" FontWeight="Bold" />
+                                                                    </Button>
+
+                                                                    <Button Classes="secondary"
+                                                                            Command="{Binding VerEnMapaCommand}"
+                                                                            Padding="8,4"
+                                                                            Margin="0,0,6,4">
+                                                                        <TextBlock Text="🗺️ Ver en Mapa" FontSize="10" />
+                                                                    </Button>
+
+                                                                    <Button Classes="secondary"
+                                                                            Command="{Binding BloquearFotoCommand}"
+                                                                            IsVisible="{Binding HasFoto}"
+                                                                            Padding="8,4"
+                                                                            Margin="0,0,6,4"
+                                                                            ToolTip.Tip="Sustituir la fotografía por un aviso amarillo ('Se quitó...') o eliminar el punto">
+                                                                        <TextBlock Text="🖼️ Cambiar Foto por Aviso" FontSize="10" Foreground="#FDE047" />
+                                                                    </Button>
+
+                                                                    <Button Classes="danger"
+                                                                            Command="{Binding EliminarPuntoCommand}"
+                                                                            Padding="8,4"
+                                                                            Margin="0,0,6,4"
+                                                                            ToolTip.Tip="Eliminar este faro conservando la traza GPS">
+                                                                        <TextBlock Text="🗑️ Eliminar Punto" FontSize="10" />
+                                                                    </Button>
+                                                                </WrapPanel>
+                                                            </StackPanel>
+
+                                                            <!-- Miniatura de Foto -->
+                                                            <StackPanel Grid.Column="2"
+                                                                        Margin="10,0,0,0"
+                                                                        Spacing="4"
+                                                                        VerticalAlignment="Center"
+                                                                        IsVisible="{Binding HasFoto}">
+                                                                <Button Command="{Binding VerFotoCommand}"
+                                                                        Width="84" Height="84"
+                                                                        Padding="0"
+                                                                        CornerRadius="6"
+                                                                        ClipToBounds="True"
+                                                                        Background="#070B14"
+                                                                        BorderBrush="#EC4899"
+                                                                        BorderThickness="1.5"
+                                                                        ToolTip.Tip="Clic para agrandar foto">
+                                                                    <Panel Width="84" Height="84">
+                                                                        <Image Source="{Binding FotoBitmap}" Stretch="UniformToFill" />
+                                                                        <ProgressBar IsIndeterminate="True"
+                                                                                     IsVisible="{Binding IsLoadingPhoto}"
+                                                                                     HorizontalAlignment="Center"
+                                                                                     VerticalAlignment="Center" />
+                                                                    </Panel>
+                                                                </Button>
+                                                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding CanRotatePhoto}">
+                                                                    <Button Grid.Column="0" Content="↺ 90°" Command="{Binding RotateLeftCommand}" Classes="secondary" FontSize="10" Padding="4,3" Margin="0,0,2,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                                                    <Button Grid.Column="1" Content="↻ 90°" Command="{Binding RotateRightCommand}" Classes="secondary" FontSize="10" Padding="4,3" Margin="2,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                                                </Grid>
+                                                                <Button Content="🔍 Agrandar"
+                                                                        Command="{Binding VerFotoCommand}"
+                                                                        FontSize="9"
+                                                                        Padding="4,3"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <TabItem Header="🗺️ Mapa Interactivo (Recorrido)">
+                                <Grid RowDefinitions="Auto,*" Margin="0,8,0,0">
+                                    <Border Grid.Row="0"
+                                            Background="#0F172A"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8,5"
+                                            Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <TextBlock Text="Capa:" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <Button Content="🌐 OSM" Click="OnSetOsmLayer" Padding="6,3" FontSize="10" Classes="secondary" />
+                                                <Button Content="🗺️ Carto" Click="OnSetCartoLayer" Padding="6,3" FontSize="10" Classes="secondary" />
+                                                <Button Content="⛰️ Topo" Click="OnSetTopoLayer" Padding="6,3" FontSize="10" Classes="secondary" />
+                                                <Button Content="⬛ Vector" Click="OnSetVectorLayer" Padding="6,3" FontSize="10" Classes="secondary" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                <Button Content="➕" Click="OnZoomInClick" Padding="8,3" Classes="secondary" />
+                                                <Button Content="➖" Click="OnZoomOutClick" Padding="8,3" Classes="secondary" />
+                                                <Button Content="⟲ Centrar" Click="OnResetMapClick" Padding="8,3" FontSize="10" Classes="secondary" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Grid.Row="1"
+                                            Background="#050811"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            ClipToBounds="True">
+                                        <views:RouteMapControl x:Name="InvestigationRouteMap"
+                                                               Traza="{Binding CurrentRouteDetails.Traza}"
+                                                               Puntos="{Binding CurrentRouteDetails.Puntos}"
+                                                               HorizontalAlignment="Stretch"
+                                                               VerticalAlignment="Stretch" />
+                                    </Border>
+                                </Grid>
+                            </TabItem>
+                        </TabControl>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- FOOTER -->
+            <Border Grid.Row="2"
+                    Background="#0F172A"
+                    BorderBrush="#1E293B"
+                    BorderThickness="0,1,0,0"
+                    Padding="10,6"
+                    Margin="0,10,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding FilteredRutas.Count, StringFormat='Rutas mostradas: {0} (Ventana independiente — puedes moverla junto al Reporte de Falta)'}"
+                               FontSize="11"
+                               Foreground="#94A3B8"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Classes="secondary"
+                            Content="Cerrar Ventana"
+                            Click="OnCloseWindowClick"
+                            Padding="12,5"
+                            FontSize="11" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- MODAL: VISOR DE FOTO AMPLIADA -->
+        <Border Background="#D9000000" IsVisible="{Binding IsPhotoViewerOpen}" ZIndex="90">
+            <Border Background="#131B2B"
+                    BorderBrush="#253248"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="18"
+                    MaxWidth="760"
+                    MaxHeight="640"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                        <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding CurrentViewingPhotoPoint.Indice, StringFormat='Punto #{0}'}" FontWeight="Bold" FontSize="14" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                <Border Background="{Binding CurrentViewingPhotoPoint.TipoPuntoFondo}"
+                                        BorderBrush="{Binding CurrentViewingPhotoPoint.TipoPuntoColor}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="7,2"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CurrentViewingPhotoPoint.TipoPuntoBadge}" FontSize="10" FontWeight="Bold" Foreground="{Binding CurrentViewingPhotoPoint.TipoPuntoColor}" />
+                                </Border>
+                                <TextBlock Text="{Binding CurrentViewingPhotoPoint.CoordenadasTexto, StringFormat='• Coordenadas: {0}'}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                <Border Background="#282208" BorderBrush="#EAB308" BorderThickness="1" CornerRadius="4" Padding="6,1"
+                                        IsVisible="{Binding CurrentViewingPhotoPoint.HasPendingPhotoRotation}">
+                                    <TextBlock Text="{Binding CurrentViewingPhotoPoint.PendingRotationBadge}" FontSize="10" Foreground="#FDE047" FontWeight="SemiBold" />
+                                </Border>
+                            </StackPanel>
+                            <TextBox Text="{Binding CurrentViewingPhotoPoint.DescripcionEditable, Mode=TwoWay}"
+                                     IsReadOnly="{Binding !IsOwnerRole}"
+                                     Watermark="Descripción del punto..."
+                                     FontSize="12"
+                                     MinHeight="30"
+                                     Background="#0B0F19"
+                                     Foreground="#F8FAFC"
+                                     BorderBrush="#334155"
+                                     Padding="8,4" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="secondary" Command="{Binding ClosePhotoViewerCommand}" Content="✕" Padding="8,4" VerticalAlignment="Top" />
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="#070B14" CornerRadius="8" ClipToBounds="True" MinHeight="320" Margin="0,0,0,10">
+                        <Image Source="{Binding CurrentViewingPhotoPoint.FotoBitmap}" Stretch="Uniform" />
+                    </Border>
+
+                    <StackPanel Grid.Row="2" Spacing="8">
+                        <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsOwnerRole}">
+                            <Button Classes="secondary" Command="{Binding CurrentViewingPhotoPoint.RotateLeftCommand}" Content="↺ Girar Izq 90°" Padding="10,6" Margin="0,0,6,4" FontSize="11" />
+                            <Button Classes="secondary" Command="{Binding CurrentViewingPhotoPoint.RotateRightCommand}" Content="↻ Girar Der 90°" Padding="10,6" Margin="0,0,6,4" FontSize="11" />
+                            <Button Classes="primary"
+                                    Command="{Binding CurrentViewingPhotoPoint.SavePuntoToCloudCommand}"
+                                    IsEnabled="{Binding !CurrentViewingPhotoPoint.IsSavingCloud}"
+                                    Content="☁️ Actualizar Foto / Descripción en la Nube"
+                                    Padding="12,6"
+                                    Margin="0,0,6,4"
+                                    FontSize="11" />
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Classes="danger"
+                                    Command="{Binding RequestPointActionCommand}"
+                                    CommandParameter="{Binding CurrentViewingPhotoPoint}"
+                                    Padding="12,6">
+                                <TextBlock Text="🚫 Moderar Foto / Eliminar Punto" FontWeight="SemiBold" FontSize="11" />
+                            </Button>
+                            <Button Classes="secondary" Command="{Binding ClosePhotoViewerCommand}" Content="Cerrar" Padding="14,6" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- MODAL: MODERACIÓN DE FARO / CAMBIO DE FOTO POR AVISO AMARILLO -->
+        <Border Background="#E6000000" IsVisible="{Binding IsPointActionDialogVisible}" ZIndex="100">
+            <Border Background="#131B2B"
+                    BorderBrush="#334155"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="20"
+                    MaxWidth="560"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="{Binding PointActionDialogTitle}" FontWeight="Bold" FontSize="15" Foreground="#F8FAFC" />
+                            <TextBlock Text="{Binding PointActionDialogSubtitle}" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="secondary" Command="{Binding ClosePointActionDialogCommand}" Content="✕" Padding="8,4" />
+                    </Grid>
+
+                    <!-- Elección de acción -->
+                    <StackPanel Spacing="12" IsVisible="{Binding !IsMotiveInputVisible}">
+                        <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                                    <TextBlock Text="🗑️ 1. Eliminar Faro (Conservar Traza GPS)" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" />
+                                    <TextBlock Text="Quita el punto de la ruta y registra ELIMINAR_PUNTO en el reporte sin alterar la traza GPS." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="danger" Command="{Binding ConfirmDeletePointKeepTrazaCommand}" Content="Eliminar Punto" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Border Background="#1E293B" BorderBrush="#EAB308" BorderThickness="1" CornerRadius="8" Padding="12"
+                                IsVisible="{Binding TargetPointItem.TieneFoto}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                                    <TextBlock Text="🖼️ 2. Cambiar Foto por Anuncio ('Se quitó')" FontWeight="Bold" FontSize="12" Foreground="#FDE047" />
+                                    <TextBlock Text="Genera el aviso amarillo con letras negras, lo sube a Cloudinary y registra la acción en el reporte." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="primary" Command="{Binding OpenMotiveInputCommand}" Content="Escribir Aviso" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Button Classes="secondary" Command="{Binding ClosePointActionDialogCommand}" Content="Cancelar" HorizontalAlignment="Right" />
+                    </StackPanel>
+
+                    <!-- Captura de motivo para JPG amarillo -->
+                    <StackPanel Spacing="10" IsVisible="{Binding IsMotiveInputVisible}">
+                        <TextBlock Text="Texto que aparecerá en la imagen amarilla de aviso:" FontWeight="SemiBold" FontSize="12" Foreground="#F8FAFC" />
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Classes="secondary" Content="Se quitó por terreno particular"
+                                    Command="{Binding SelectSuggestedMotiveCommand}"
+                                    CommandParameter="Se quitó fotografía: propiedad o acceso privado reportado"
+                                    FontSize="10" Padding="8,3" Margin="0,0,6,6" />
+                            <Button Classes="secondary" Content="Contenido inapropiado / Falta"
+                                    Command="{Binding SelectSuggestedMotiveCommand}"
+                                    CommandParameter="Se quitó fotografía por incumplimiento a reglas de senderismo"
+                                    FontSize="10" Padding="8,3" Margin="0,0,6,6" />
+                            <Button Classes="secondary" Content="Privacidad / Rostros"
+                                    Command="{Binding SelectSuggestedMotiveCommand}"
+                                    CommandParameter="Se quitó fotografía por privacidad o personas no autorizadas"
+                                    FontSize="10" Padding="8,3" Margin="0,0,6,6" />
+                        </WrapPanel>
+
+                        <TextBox Text="{Binding RemovalMotiveText, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 Height="75"
+                                 FontSize="12" />
+
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Button Grid.Column="0" Classes="secondary" Command="{Binding BackToPointActionOptionsCommand}" Content="◀ Volver" />
+                            <Button Grid.Column="2" Classes="primary" Command="{Binding ConfirmReplacePhotoWithMotiveCommand}" Content="🖼️ Generar Aviso y Sustituir" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- MODAL: CONFIRMAR ELIMINACIÓN DE RUTA COMPLETA -->
+        <Border Background="#E6000000" IsVisible="{Binding IsConfirmDeleteRouteVisible}" ZIndex="110">
+            <Border Background="#162235"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1.5"
+                    CornerRadius="12"
+                    Padding="22"
+                    Width="480"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="🗑️ Confirmar Eliminación de Ruta Completa" FontWeight="Bold" FontSize="15" Foreground="#F87171" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#E2E8F0">
+                        <Run Text="¿Está seguro de eliminar permanentemente la ruta '" />
+                        <Run Text="{Binding SelectedItem.Ruta.Nombre}" FontWeight="Bold" />
+                        <Run Text="' (ID: " />
+                        <Run Text="{Binding SelectedItem.Ruta.Id}" FontWeight="Bold" />
+                        <Run Text=")? Esta acción la borrará de PostgreSQL y SQLite y quedará registrada en las notas del reporte." />
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Classes="secondary" Command="{Binding CancelDeleteRouteCommand}" Content="Cancelar" />
+                        <Button Classes="danger" Command="{Binding ConfirmDeleteRouteCommand}" Content="Sí, Eliminar Ruta" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</Window>

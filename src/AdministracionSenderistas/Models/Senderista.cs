@@ -49,8 +49,19 @@ public partial class Senderista : ObservableObject
     public string? IdAgrupacion
     {
         get => _idAgrupacion;
-        set => SetProperty(ref _idAgrupacion, value);
+        set
+        {
+            if (SetProperty(ref _idAgrupacion, value))
+            {
+                OnPropertyChanged(nameof(AgrupacionDisplay));
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string AgrupacionDisplay => Agrupacion.IsIndependentCode(IdAgrupacion)
+        ? $"Independiente ({Agrupacion.IndependentCode})"
+        : IdAgrupacion!;
 
     private string? _sexo = "M";
     [JsonPropertyName("sexo")]

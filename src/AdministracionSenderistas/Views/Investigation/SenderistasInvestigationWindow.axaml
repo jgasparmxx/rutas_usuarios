@@ -1,0 +1,372 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:AdministracionSenderistas.Models"
+        xmlns:inv="using:AdministracionSenderistas.ViewModels.Investigation"
+        x:Class="AdministracionSenderistas.Views.Investigation.SenderistasInvestigationWindow"
+        x:DataType="inv:SenderistasInvestigationViewModel"
+        Title="👥 Investigador Independiente: Senderistas y Participantes (Sanciones / Retiro)"
+        Width="1180"
+        Height="740"
+        MinWidth="900"
+        MinHeight="600"
+        Background="#0B0F19"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+
+            <!-- CONTEXT BANNER -->
+            <Border Grid.Row="0"
+                    Background="#16253B"
+                    BorderBrush="#0284C7"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,8"
+                    Margin="0,0,0,10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="{Binding ReporteHeaderSummary}"
+                                   FontWeight="SemiBold"
+                                   FontSize="12"
+                                   Foreground="#E0F2FE"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding StatusMessage}"
+                                   FontSize="11"
+                                   Foreground="#7DD3FC"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <ProgressBar Grid.Column="1"
+                                 IsIndeterminate="True"
+                                 IsVisible="{Binding IsBusy}"
+                                 Width="90"
+                                 Height="4"
+                                 VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- CUERPO: IZQ LISTA SENDERISTAS | DER EXPEDIENTE, RUTAS, SALIDAS Y SANCIONES -->
+            <Grid Grid.Row="1" ColumnDefinitions="420,*">
+
+                <!-- COLUMNA IZQUIERDA -->
+                <Border Grid.Column="0"
+                        Background="#131B2B"
+                        BorderBrush="#253248"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10"
+                        Margin="0,0,12,0">
+                    <Grid RowDefinitions="Auto,Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                            <TextBox Grid.Column="0"
+                                     Text="{Binding SearchQuery, Mode=TwoWay}"
+                                     Watermark="🔍 Nombre, email, teléfono, rol, agrupación..."
+                                     FontSize="12" />
+                            <Button Grid.Column="1"
+                                    Classes="secondary"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Content="✕"
+                                    Margin="6,0,0,0"
+                                    Padding="8,6" />
+                        </Grid>
+
+                        <!-- Filtros rápidos -->
+                        <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button Classes="secondary" Content="Todos" Command="{Binding SetFilterModeCommand}" CommandParameter="Todos" FontSize="10" Padding="8,4" Margin="0,0,5,4" />
+                            <Button Classes="secondary" Content="🎒 Participantes" Command="{Binding SetFilterModeCommand}" CommandParameter="Participantes" FontSize="10" Padding="8,4" Margin="0,0,5,4" />
+                            <Button Classes="secondary" Content="🗺 Creadores" Command="{Binding SetFilterModeCommand}" CommandParameter="Creadores" FontSize="10" Padding="8,4" Margin="0,0,5,4" />
+                            <Button Classes="secondary" Content="🚫 Bloqueados" Command="{Binding SetFilterModeCommand}" CommandParameter="Bloqueados" FontSize="10" Padding="8,4" Margin="0,0,5,4" />
+                        </WrapPanel>
+
+                        <ListBox Grid.Row="2"
+                                 ItemsSource="{Binding FilteredSenderistas}"
+                                 SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                                 Background="#0B0F19"
+                                 BorderBrush="#1E293B"
+                                 BorderThickness="1"
+                                 CornerRadius="6">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="inv:SenderistaInvestigationItem">
+                                    <Border Background="#131B2B"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8"
+                                            Margin="0,2">
+                                        <StackPanel Spacing="3">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Senderista.Nombre}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12"
+                                                           Foreground="#F8FAFC"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding EstadoBadge}"
+                                                           FontSize="10"
+                                                           Foreground="#38BDF8" />
+                                            </Grid>
+                                            <TextBlock FontSize="10" Foreground="#94A3B8" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding Senderista.Email}" Foreground="#CBD5E1" />
+                                                <Run Text=" • Tel: " />
+                                                <Run Text="{Binding Senderista.Telefono}" />
+                                            </TextBlock>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding ActividadResumen}"
+                                                           FontSize="10"
+                                                           Foreground="#64748B" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding ReincidenciaBadge}"
+                                                           FontSize="10"
+                                                           Foreground="#F59E0B" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- COLUMNA DERECHA: EXPEDIENTE DEL SENDERISTA Y ACCIONES -->
+                <Border Grid.Column="1"
+                        Background="#131B2B"
+                        BorderBrush="#253248"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasSelectedSenderista}">
+                        <StackPanel Spacing="12">
+
+                            <!-- PERFIL Y SANCIONES -->
+                            <Border Background="#0F172A"
+                                    BorderBrush="#334155"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="12">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding SelectedItem.Senderista.Nombre}"
+                                                       FontWeight="Bold"
+                                                       FontSize="16"
+                                                       Foreground="#F8FAFC" />
+                                            <TextBlock FontSize="12" Foreground="#CBD5E1">
+                                                <Run Text="✉ " />
+                                                <Run Text="{Binding SelectedItem.Senderista.Email}" Foreground="#38BDF8" FontWeight="SemiBold" />
+                                                <Run Text=" | 📞 " />
+                                                <Run Text="{Binding SelectedItem.Senderista.Telefono}" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="11" Foreground="#94A3B8">
+                                                <Run Text="Rol: " />
+                                                <Run Text="{Binding SelectedItem.Senderista.Rol}" FontWeight="Bold" Foreground="#F1F5F9" />
+                                                <Run Text=" | Agrupación: " />
+                                                <Run Text="{Binding SelectedItem.Senderista.IdAgrupacion}" />
+                                                <Run Text=" | Nivel: " />
+                                                <Run Text="{Binding SelectedItem.Senderista.NivelSenderista}" />
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Spacing="4" HorizontalAlignment="Right">
+                                            <Border Background="#1E293B" CornerRadius="6" Padding="8,4">
+                                                <TextBlock Text="{Binding SelectedItem.EstadoBadge}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
+                                            </Border>
+                                            <Border Background="#3B1D0A" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="8,4">
+                                                <TextBlock Text="{Binding SelectedItem.ReincidenciaBadge}" FontSize="10" FontWeight="Bold" Foreground="#FDE047" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- BOTONES DE ACCIÓN DISCIPLINARIA -->
+                                    <Border Background="#131B2B" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="⚖️ Herramientas de Vinculación y Sanción (se registran automáticamente en el Reporte)"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#38BDF8" />
+                                            <WrapPanel Orientation="Horizontal">
+                                                <Button Classes="primary"
+                                                        Command="{Binding FlagSelectedAsInfractorCommand}"
+                                                        Padding="10,6"
+                                                        Margin="0,0,6,4"
+                                                        ToolTip.Tip="Asignar este senderista/participante como email_infractor en el reporte activo">
+                                                    <TextBlock Text="📌 Señalar como Infractor en Reporte" FontSize="11" FontWeight="Bold" />
+                                                </Button>
+
+                                                <Button Classes="secondary"
+                                                        Command="{Binding RequestToggleBlockCommand}"
+                                                        IsEnabled="{Binding CanSanctionSelected}"
+                                                        Padding="10,6"
+                                                        Margin="0,0,6,4"
+                                                        ToolTip.Tip="Bloquear cuenta y cancelar sus participaciones/convocatorias futuras">
+                                                    <TextBlock Text="{Binding BlockButtonText}" FontSize="11" Foreground="#FCA5A5" />
+                                                </Button>
+
+                                                <Button Classes="secondary"
+                                                        Command="{Binding RequestDegradeRoleCommand}"
+                                                        IsEnabled="{Binding CanDegradeSelected}"
+                                                        Padding="10,6"
+                                                        Margin="0,0,6,4"
+                                                        ToolTip.Tip="Quitar privilegios de Administrador/Guía y bajar a Senderista ('S')">
+                                                    <TextBlock Text="⬇ Degradar Rol a 'S'" FontSize="11" />
+                                                </Button>
+
+                                                <Button Classes="danger"
+                                                        Command="{Binding RequestDeleteSenderistaCommand}"
+                                                        IsEnabled="{Binding CanSanctionSelected}"
+                                                        Padding="10,6"
+                                                        Margin="0,0,6,4"
+                                                        ToolTip.Tip="Expulsar y eliminar definitivamente a esta persona del padrón de senderistas">
+                                                    <TextBlock Text="🗑️ Sacar de Senderistas" FontSize="11" FontWeight="Bold" />
+                                                </Button>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- RUTAS CREADAS POR ESTE SENDERISTA -->
+                            <Border Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding SelectedRutasCreadas.Count, StringFormat='🗺️ Rutas Creadas por este Senderista ({0})'}"
+                                               FontWeight="Bold"
+                                               FontSize="12"
+                                               Foreground="#34D399" />
+
+                                    <TextBlock Text="No ha creado rutas registradas."
+                                               FontSize="11"
+                                               Foreground="#64748B"
+                                               IsVisible="{Binding !SelectedRutasCreadas.Count}" />
+
+                                    <ItemsControl ItemsSource="{Binding SelectedRutasCreadas}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:Ruta">
+                                                <Border Background="#131B2B" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="{Binding Nombre}" FontWeight="SemiBold" FontSize="12" Foreground="#F8FAFC" />
+                                                            <TextBlock FontSize="10" Foreground="#94A3B8">
+                                                                <Run Text="ID: " />
+                                                                <Run Text="{Binding Id}" />
+                                                                <Run Text=" • " />
+                                                                <Run Text="{Binding DistanciaKmFormateada}" />
+                                                                <Run Text=" • Fecha: " />
+                                                                <Run Text="{Binding Fecha}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1"
+                                                                Classes="secondary"
+                                                                Command="{Binding $parent[Window].((inv:SenderistasInvestigationViewModel)DataContext).OpenRutaByIdCommand}"
+                                                                CommandParameter="{Binding Id}"
+                                                                Padding="8,4"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="🗺️ Abrir en Rutas" FontSize="10" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- SALIDAS / PARTICIPACIONES DE ESTE SENDERISTA -->
+                            <Border Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding SelectedParticipaciones.Count, StringFormat='🎒 Salidas en las que Participó ({0})'}"
+                                               FontWeight="Bold"
+                                               FontSize="12"
+                                               Foreground="#38BDF8" />
+
+                                    <TextBlock Text="Sin participaciones registradas en convocatorias."
+                                               FontSize="11"
+                                               Foreground="#64748B"
+                                               IsVisible="{Binding !SelectedParticipaciones.Count}" />
+
+                                    <ItemsControl ItemsSource="{Binding SelectedParticipaciones}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="inv:SenderistaParticipacionSummary">
+                                                <Border Background="#131B2B" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock FontWeight="SemiBold" FontSize="12" Foreground="#F8FAFC">
+                                                                <Run Text="{Binding TituloInvitacion}" />
+                                                                <Run Text=" (#" Foreground="#64748B" />
+                                                                <Run Text="{Binding IdInvitacion}" Foreground="#64748B" />
+                                                                <Run Text=")" Foreground="#64748B" />
+                                                            </TextBlock>
+                                                            <TextBlock FontSize="10" Foreground="#94A3B8">
+                                                                <Run Text="📅 " />
+                                                                <Run Text="{Binding FechaSalida}" />
+                                                                <Run Text=" • 🗺 Ruta: " />
+                                                                <Run Text="{Binding RutaNombre}" Foreground="#CBD5E1" />
+                                                                <Run Text=" • Estado: " />
+                                                                <Run Text="{Binding Estado}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1"
+                                                                Classes="secondary"
+                                                                Command="{Binding $parent[Window].((inv:SenderistasInvestigationViewModel)DataContext).OpenRutaByIdCommand}"
+                                                                CommandParameter="{Binding IdRuta}"
+                                                                Padding="8,4"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="🗺️ Ver Ruta" FontSize="10" />
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!-- FOOTER -->
+            <Border Grid.Row="2"
+                    Background="#0F172A"
+                    BorderBrush="#1E293B"
+                    BorderThickness="0,1,0,0"
+                    Padding="10,6"
+                    Margin="0,10,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding FilteredSenderistas.Count, StringFormat='Senderistas mostrados: {0} (Ventana independiente)'}"
+                               FontSize="11"
+                               Foreground="#94A3B8"
+                               VerticalAlignment="Center" />
+                    <Button Grid.Column="1"
+                            Classes="secondary"
+                            Content="Cerrar Ventana"
+                            Click="OnCloseWindowClick"
+                            Padding="12,5"
+                            FontSize="11" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- MODAL DE CONFIRMACIÓN DE SANCIÓN / EXPULSIÓN -->
+        <Border Background="#E6000000" IsVisible="{Binding IsConfirmActionVisible}" ZIndex="100">
+            <Border Background="#162235"
+                    BorderBrush="#EF4444"
+                    BorderThickness="1.5"
+                    CornerRadius="12"
+                    Padding="22"
+                    Width="490"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding ConfirmTitle}" FontWeight="Bold" FontSize="15" Foreground="#F87171" />
+                    <TextBlock Text="{Binding ConfirmMessage}" TextWrapping="Wrap" FontSize="12" Foreground="#E2E8F0" LineHeight="19" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                        <Button Classes="secondary" Command="{Binding CancelPendingActionCommand}" Content="Cancelar" />
+                        <Button Classes="danger" Command="{Binding ConfirmPendingActionCommand}" Content="{Binding ConfirmButtonText}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</Window>

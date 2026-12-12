@@ -97,13 +97,12 @@
                 </StackPanel>
 
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Contraseña (Últimos 4 dígitos del teléfono)"
+                    <TextBlock Text="Contraseña"
                                FontSize="12"
                                FontWeight="Medium"
                                Foreground="#CBD5E1" />
                     <TextBox Text="{Binding Password, Mode=TwoWay}"
-                             PasswordChar="●"
-                             Watermark="Últimos 4 dígitos" />
+                             PasswordChar="●" />
                 </StackPanel>
 
                 <!-- Actions -->

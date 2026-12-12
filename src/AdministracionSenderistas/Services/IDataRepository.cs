@@ -21,6 +21,7 @@ public interface IDataRepository
     Task<List<Agrupacion>> GetAgrupacionesAsync(bool forceRefresh = false);
     Task<bool> SaveAgrupacionAsync(Agrupacion agrupacion);
     Task<bool> DeleteAgrupacionAsync(string idAgrupacion);
+    Task<AgrupacionCascadeDeleteResult> DeleteAgrupacionWithCascadeAsync(Agrupacion agrupacion);
 
     Task<List<InvitacionRuta>> GetInvitacionesAsync(bool forceRefresh = false);
     Task<bool> SaveInvitacionAsync(InvitacionRuta invitacion);
@@ -38,5 +39,21 @@ public interface IDataRepository
     Task<bool> SaveRequisitoSenderismoAsync(RequisitoSenderismo requisito);
     Task<bool> DeleteRequisitoSenderismoAsync(string id);
 
+    Task<List<ReporteFalta>> GetReportesFaltaAsync(bool forceRefresh = false);
+    Task<bool> SaveReporteFaltaAsync(ReporteFalta reporte);
+    Task<bool> DeleteReporteFaltaAsync(long idReporte);
+
     Task<(bool Success, string Message)> SyncAllTablesAsync();
+}
+
+public class AgrupacionCascadeDeleteResult
+{
+    public bool Success { get; set; }
+    public int DeletedInvitaciones { get; set; }
+    public int DeletedParticipantes { get; set; }
+    public int UpdatedSenderistas { get; set; }
+    public int DemotedRoles { get; set; }
+    public int UpdatedRutas { get; set; }
+    public int ClearedReportes { get; set; }
+    public string Message { get; set; } = string.Empty;
 }

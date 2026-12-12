@@ -1,0 +1,470 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AdministracionSenderistas.ViewModels"
+             xmlns:models="using:AdministracionSenderistas.Models"
+             x:Class="AdministracionSenderistas.Views.RequisitosWorkspaceView"
+             x:DataType="vm:DashboardViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16">
+
+        <!-- ========================================================== -->
+        <!-- ROW 0: HEADER CON BOTONES DE NIVEL + ACCIONES PRINCIPALES  -->
+        <!-- ========================================================== -->
+        <Border Grid.Row="0"
+                Background="#0F172A"
+                BorderBrush="#253248"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="12,10"
+                Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+
+                <!-- Botones dinámicos por nivel (Principiante, Intermedio, Experto / Nivel Dios, ...) -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ItemsControl ItemsSource="{Binding FilteredRequisitosSenderismo}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:RequisitoSenderismo">
+                                <Button Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectRequisitoLevelCommand}"
+                                        CommandParameter="{Binding}"
+                                        Background="{Binding TabBackground}"
+                                        BorderBrush="{Binding TabBorderBrush}"
+                                        BorderThickness="1.5"
+                                        CornerRadius="8"
+                                        Padding="14,8"
+                                        Margin="0,0,8,0"
+                                        Cursor="Hand"
+                                        ToolTip.Tip="{Binding NivelNombre}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{Binding NivelButtonCaption}"
+                                                   Foreground="{Binding TabForeground}"
+                                                   FontWeight="Bold"
+                                                   FontSize="12.5"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Botón discreto para agregar un nuevo nivel -->
+                    <Button Command="{Binding CreateNewRequisitoLevelCommand}"
+                            Background="#162235"
+                            BorderBrush="#334155"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="11,8"
+                            Cursor="Hand"
+                            ToolTip.Tip="Agregar un nuevo nivel de requisitos (ej. NIVEL_DIOS o EXPERTO)">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="+" FontWeight="Bold" FontSize="14" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock Text="Nuevo" FontWeight="SemiBold" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Acciones de guardado, refresco y eliminación -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Background="#2E2208"
+                            BorderBrush="#EAB308"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="9,4"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding HasUnsavedRequisitosChanges}">
+                        <TextBlock Text="● Sin guardar"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   Foreground="#FDE047" />
+                    </Border>
+
+                    <Button Classes="secondary"
+                            Command="{Binding RefreshCurrentTableCommand}"
+                            Height="34"
+                            Padding="10,0"
+                            ToolTip.Tip="Recargar niveles desde Neon / SQLite">
+                        <TextBlock Text="⟳" FontWeight="Bold" FontSize="14" />
+                    </Button>
+
+                    <Button Classes="danger"
+                            Command="{Binding DeleteSelectedCommand}"
+                            IsEnabled="{Binding CanDeleteSelected}"
+                            IsVisible="{Binding !IsNewRecord}"
+                            Height="34"
+                            Padding="10,0"
+                            ToolTip.Tip="Eliminar el nivel seleccionado">
+                        <TextBlock Text="🗑" FontSize="13" />
+                    </Button>
+
+                    <Button Classes="primary"
+                            Command="{Binding SaveFormCommand}"
+                            Height="34"
+                            Padding="14,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="💾" VerticalAlignment="Center" />
+                            <TextBlock Text="Guardar Cambios" FontWeight="Bold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================== -->
+        <!-- ROW 1: AVISO INLINE SI HAY CAMBIOS SIN GUARDAR AL CAMBIAR  -->
+        <!-- ========================================================== -->
+        <Border Grid.Row="1"
+                Background="#2A1E08"
+                BorderBrush="#F59E0B"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,0,0,10"
+                IsVisible="{Binding HasPendingSwitchRequisito}">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding PendingSwitchRequisitoMessage}"
+                           Foreground="#FEF3C7"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
+                    <Button Classes="primary"
+                            Command="{Binding SaveAndContinueRequisitoSwitchCommand}"
+                            Padding="10,5">
+                        <TextBlock Text="💾 Guardar y cambiar" FontSize="11.5" FontWeight="Bold" />
+                    </Button>
+                    <Button Classes="danger"
+                            Command="{Binding DiscardAndContinueRequisitoSwitchCommand}"
+                            Padding="10,5">
+                        <TextBlock Text="Descartar cambios" FontSize="11.5" />
+                    </Button>
+                    <Button Classes="secondary"
+                            Command="{Binding CancelRequisitoSwitchCommand}"
+                            Padding="10,5">
+                        <TextBlock Text="Cancelar" FontSize="11.5" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================== -->
+        <!-- ROW 2: RENGLÓN COMPACTO DE METADATOS DEL NIVEL             -->
+        <!-- ========================================================== -->
+        <Border Grid.Row="2"
+                Background="#0E1525"
+                BorderBrush="#1E293B"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,10"
+                Margin="0,0,0,12">
+            <Grid ColumnDefinitions="85,220,*,Auto">
+                <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="4">
+                    <TextBlock Text="ID" FontWeight="SemiBold" FontSize="11.5" Foreground="#94A3B8" />
+                    <TextBox Text="{Binding FormRequisitoSenderismo.Id, Mode=TwoWay}"
+                             IsEnabled="{Binding IsNewRecord}"
+                             FontFamily="Consolas, Monospace"
+                             FontWeight="Bold" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="0,0,10,0" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="Código de Nivel" FontWeight="SemiBold" FontSize="11.5" Foreground="#CBD5E1" />
+                        <TextBlock Text="(clave interna)" FontSize="10.5" Foreground="#64748B" />
+                    </StackPanel>
+                    <TextBox Text="{Binding FormRequisitoSenderismo.NivelCodigo, Mode=TwoWay}"
+                             Watermark="PRINCIPIANTE, INTERMEDIO, EXPERTO..."
+                             ToolTip.Tip="Código en mayúsculas que usa rutas_admon para enlazar automáticamente el equipo con la ruta (ej. PRINCIPIANTE, INTERMEDIO, EXPERTO, NIVEL_DIOS)." />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="0,0,12,0" Spacing="4">
+                    <TextBlock Text="Nombre / Descripción del Nivel" FontWeight="SemiBold" FontSize="11.5" Foreground="#CBD5E1" />
+                    <TextBox Text="{Binding FormRequisitoSenderismo.NivelNombre, Mode=TwoWay}"
+                             Watermark="Ej. Principiante / Iniciación" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" VerticalAlignment="Bottom" Spacing="3" Margin="0,0,0,4">
+                    <Border Background="{Binding FormRequisitoSenderismo.NivelFondo}"
+                            BorderBrush="{Binding FormRequisitoSenderismo.NivelColor}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="10,3"
+                            HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding FormRequisitoSenderismo.NivelBadge}"
+                                   Foreground="{Binding FormRequisitoSenderismo.NivelColor}"
+                                   FontWeight="Bold"
+                                   FontSize="10.5" />
+                    </Border>
+                    <TextBlock Text="{Binding FormRequisitoSenderismo.FupdateDisplay, StringFormat='Actualizado: {0}'}"
+                               FontSize="10"
+                               Foreground="#64748B"
+                               HorizontalAlignment="Right" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================== -->
+        <!-- ROW 3: DOS COLUMNAS REDIMENSIONABLES CON GRIDSPLITTER      -->
+        <!-- ========================================================== -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="0.38*" MinWidth="260" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="0.62*" MinWidth="360" />
+            </Grid.ColumnDefinitions>
+
+            <!-- COLUMNA IZQUIERDA: DESCRIPCIÓN DEL TERRENO + VISTA PREVIA WHATSAPP -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="0.36*" MinHeight="120" />
+                    <RowDefinition Height="8" />
+                    <RowDefinition Height="0.64*" MinHeight="180" />
+                </Grid.RowDefinitions>
+
+                <!-- Memo 1: Descripción del Terreno -->
+                <Border Grid.Row="0"
+                        Background="#0E1525"
+                        BorderBrush="#253248"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                            <TextBlock Grid.Column="0"
+                                       Text="🏔️ Descripción del Terreno"
+                                       FontWeight="Bold"
+                                       FontSize="12.5"
+                                       Foreground="#38BDF8"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="Tipo de sendero y exigencia"
+                                       FontSize="10.5"
+                                       Foreground="#64748B"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+
+                        <TextBox Grid.Row="1"
+                                 Text="{Binding FormRequisitoSenderismo.DescripcionTerreno, Mode=TwoWay}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 FontSize="12.5"
+                                 VerticalContentAlignment="Top"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 Watermark="Describe el tipo de camino, desnivel, distancia o dificultad técnica de este nivel..." />
+                    </Grid>
+                </Border>
+
+                <!-- Separador horizontal ajustable entre Terreno y Vista previa -->
+                <GridSplitter Grid.Row="1"
+                              ResizeDirection="Rows"
+                              Background="Transparent"
+                              Height="8"
+                              HorizontalAlignment="Stretch"
+                              Cursor="SizeNorthSouth" />
+
+                <!-- Vista Previa estilo Burbuja WhatsApp en Vivo -->
+                <Border Grid.Row="2"
+                        Background="#0B141A"
+                        BorderBrush="#1F3B36"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="💬" FontSize="13" VerticalAlignment="Center" />
+                                <TextBlock Text="Vista previa WhatsApp"
+                                           FontWeight="Bold"
+                                           FontSize="12.5"
+                                           Foreground="#34D399"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <Button x:Name="CopyWhatsAppButton"
+                                    Grid.Column="1"
+                                    Click="OnCopyWhatsAppClick"
+                                    Background="#132B27"
+                                    BorderBrush="#1F5C4E"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="9,4"
+                                    Cursor="Hand"
+                                    ToolTip.Tip="Copiar texto formateado listo para pegar en WhatsApp">
+                                <TextBlock x:Name="CopyWhatsAppButtonText"
+                                           Text="📋 Copiar"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="#A7F3D0" />
+                            </Button>
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <Border Background="#005C4B"
+                                    BorderBrush="#0E7A65"
+                                    BorderThickness="1"
+                                    CornerRadius="0,12,12,12"
+                                    Padding="12,10"
+                                    Margin="0,2,4,2">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="🎒 Equipo e Instrucciones:"
+                                               FontWeight="Bold"
+                                               FontSize="12.5"
+                                               Foreground="#E9EDEF" />
+                                    <SelectableTextBlock x:Name="WhatsAppPreviewBlock"
+                                                         TextWrapping="Wrap"
+                                                         FontSize="12"
+                                                         LineHeight="19"
+                                                         Foreground="#E9EDEF" />
+                                </StackPanel>
+                            </Border>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- SEPARADOR VERTICAL AJUSTABLE ENTRE TERRENO Y EQUIPO -->
+            <GridSplitter Grid.Column="1"
+                          ResizeDirection="Columns"
+                          Background="#1E293B"
+                          Width="6"
+                          Margin="1,0"
+                          CornerRadius="3"
+                          VerticalAlignment="Stretch"
+                          Cursor="SizeWestEast"
+                          ToolTip.Tip="Arrastra para ajustar el ancho de los paneles" />
+
+            <!-- COLUMNA DERECHA: EQUIPO REQUERIDO + BARRA DE FORMATO WHATSAPP -->
+            <Border Grid.Column="2"
+                    Background="#0E1525"
+                    BorderBrush="#253248"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12">
+                <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+                    <!-- Título del Editor -->
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Grid.Column="0"
+                                   Text="🎒 Equipo Requerido (Formato WhatsApp para Invitaciones)"
+                                   FontWeight="Bold"
+                                   FontSize="12.5"
+                                   Foreground="#34D399"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="*negrita*  _cursiva_  ~tachado~"
+                                   FontFamily="Consolas, Monospace"
+                                   FontSize="10.5"
+                                   Foreground="#64748B"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Barra de herramientas tipo RichText (guarda texto limpio WhatsApp Markdown) -->
+                    <Border Grid.Row="1"
+                            Background="#0B1120"
+                            BorderBrush="#1E293B"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="6,5"
+                            Margin="0,0,0,8">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Click="OnBoldClick"
+                                    Background="#162235" BorderBrush="#334155" BorderThickness="1"
+                                    CornerRadius="5" Padding="9,4" Margin="0,0,5,3" Cursor="Hand"
+                                    ToolTip.Tip="Negrita en WhatsApp (*texto*)">
+                                <TextBlock Text="B" FontWeight="ExtraBold" FontSize="12" Foreground="#F8FAFC" />
+                            </Button>
+
+                            <Button Click="OnItalicClick"
+                                    Background="#162235" BorderBrush="#334155" BorderThickness="1"
+                                    CornerRadius="5" Padding="9,4" Margin="0,0,5,3" Cursor="Hand"
+                                    ToolTip.Tip="Cursiva en WhatsApp (_texto_)">
+                                <TextBlock Text="I" FontStyle="Italic" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" />
+                            </Button>
+
+                            <Button Click="OnStrikeClick"
+                                    Background="#162235" BorderBrush="#334155" BorderThickness="1"
+                                    CornerRadius="5" Padding="9,4" Margin="0,0,8,3" Cursor="Hand"
+                                    ToolTip.Tip="Tachado en WhatsApp (~texto~)">
+                                <TextBlock Text="S" TextDecorations="Strikethrough" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" />
+                            </Button>
+
+                            <Button Click="OnSectionClick"
+                                    Background="#162235" BorderBrush="#334155" BorderThickness="1"
+                                    CornerRadius="5" Padding="9,4" Margin="0,0,5,3" Cursor="Hand"
+                                    ToolTip.Tip="Insertar encabezado de sección (*SECCIÓN:*)">
+                                <TextBlock Text="H Sección" FontWeight="SemiBold" FontSize="11.5" Foreground="#38BDF8" />
+                            </Button>
+
+                            <Button Click="OnBulletClick"
+                                    Background="#162235" BorderBrush="#334155" BorderThickness="1"
+                                    CornerRadius="5" Padding="9,4" Margin="0,0,8,3" Cursor="Hand"
+                                    ToolTip.Tip="Agregar o quitar viñeta (- ) en las líneas seleccionadas">
+                                <TextBlock Text="• Viñeta" FontWeight="SemiBold" FontSize="11.5" Foreground="#CBD5E1" />
+                            </Button>
+
+                            <!-- Emojis rápidos de senderismo -->
+                            <Button Click="OnEmojiClick" Tag="🥾 " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,3,3" Cursor="Hand" ToolTip.Tip="Insertar bota de senderismo">
+                                <TextBlock Text="🥾" FontSize="12.5" />
+                            </Button>
+                            <Button Click="OnEmojiClick" Tag="💧 " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,3,3" Cursor="Hand" ToolTip.Tip="Insertar hidratación">
+                                <TextBlock Text="💧" FontSize="12.5" />
+                            </Button>
+                            <Button Click="OnEmojiClick" Tag="🥪 " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,3,3" Cursor="Hand" ToolTip.Tip="Insertar alimentación">
+                                <TextBlock Text="🥪" FontSize="12.5" />
+                            </Button>
+                            <Button Click="OnEmojiClick" Tag="🎒 " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,3,3" Cursor="Hand" ToolTip.Tip="Insertar mochila / equipo">
+                                <TextBlock Text="🎒" FontSize="12.5" />
+                            </Button>
+                            <Button Click="OnEmojiClick" Tag="🔦 " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,3,3" Cursor="Hand" ToolTip.Tip="Insertar lámpara">
+                                <TextBlock Text="🔦" FontSize="12.5" />
+                            </Button>
+                            <Button Click="OnEmojiClick" Tag="⚠️ " Background="#131C2E" BorderBrush="#253248" BorderThickness="1" CornerRadius="5" Padding="6,3" Margin="0,0,8,3" Cursor="Hand" ToolTip.Tip="Insertar advertencia">
+                                <TextBlock Text="⚠️" FontSize="12.5" />
+                            </Button>
+
+                            <Button Click="OnCleanHtmlClick"
+                                    Background="#1C1917" BorderBrush="#44403C" BorderThickness="1"
+                                    CornerRadius="5" Padding="8,4" Margin="0,0,0,3" Cursor="Hand"
+                                    ToolTip.Tip="Convierte etiquetas HTML pegadas (&lt;b&gt;, &lt;br&gt;, &lt;li&gt;) a texto limpio de WhatsApp">
+                                <TextBlock Text="🧹 Limpiar HTML" FontSize="11" Foreground="#D6D3D1" />
+                            </Button>
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Memo 2: Editor principal de Equipo Requerido -->
+                    <TextBox x:Name="EquipoTextBox"
+                             Grid.Row="2"
+                             Text="{Binding FormRequisitoSenderismo.EquipoRequerido, Mode=TwoWay}"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             FontSize="13"
+                             VerticalContentAlignment="Top"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             TextChanged="OnEquipoTextChanged"
+                             Watermark="CALZADO Y VESTIMENTA:&#x0a;- ...&#x0a;&#x0a;HIDRATACIÓN:&#x0a;- ..." />
+
+                    <!-- Pie informativo con secciones y estadísticas -->
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding FormRequisitoSenderismo.EquipoSeccionesResumen}"
+                                   FontSize="11"
+                                   Foreground="#38BDF8"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding FormRequisitoSenderismo.EquipoEstadisticasResumen}"
+                                   FontSize="11"
+                                   Foreground="#94A3B8"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+    </Grid>
+</UserControl>

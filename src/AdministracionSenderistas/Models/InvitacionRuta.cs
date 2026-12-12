@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AdministracionSenderistas.Models;
@@ -66,12 +66,40 @@ public partial class InvitacionRuta : ObservableObject
         set => SetProperty(ref _puntoEncuentro, value);
     }
 
+    [JsonPropertyName("punto_reunion")]
+    public string? PuntoReunion
+    {
+        get => _puntoEncuentro;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                SetProperty(ref _puntoEncuentro, value);
+                OnPropertyChanged(nameof(PuntoEncuentro));
+            }
+        }
+    }
+
     private string? _idAgrupacion;
     [JsonPropertyName("id_agrupacion")]
     public string? IdAgrupacion
     {
         get => _idAgrupacion;
         set => SetProperty(ref _idAgrupacion, value);
+    }
+
+    [JsonPropertyName("nombre_agrupacion")]
+    public string? NombreAgrupacion
+    {
+        get => _idAgrupacion;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                SetProperty(ref _idAgrupacion, value);
+                OnPropertyChanged(nameof(IdAgrupacion));
+            }
+        }
     }
 
     private string? _emailOrganizador;

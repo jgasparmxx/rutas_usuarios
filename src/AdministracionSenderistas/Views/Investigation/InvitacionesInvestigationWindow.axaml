@@ -1,0 +1,260 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:inv="using:AdministracionSenderistas.ViewModels.Investigation"
+        x:Class="AdministracionSenderistas.Views.Investigation.InvitacionesInvestigationWindow"
+        x:DataType="inv:InvitacionesInvestigationViewModel"
+        Title="✉️ Investigador Independiente: Invitaciones / Salidas y Participantes"
+        Width="1160"
+        Height="720"
+        MinWidth="880"
+        MinHeight="580"
+        Background="#0B0F19"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+
+        <!-- CONTEXT BANNER -->
+        <Border Grid.Row="0"
+                Background="#16253B"
+                BorderBrush="#0284C7"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,0,0,10">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ReporteHeaderSummary}"
+                           FontWeight="SemiBold"
+                           FontSize="12"
+                           Foreground="#E0F2FE"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding StatusMessage}"
+                           FontSize="11"
+                           Foreground="#7DD3FC"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Border>
+
+        <!-- CUERPO: IZQ INVITACIONES | DER DETALLE Y PARTICIPANTES -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,440">
+
+            <!-- LISTA DE INVITACIONES -->
+            <Border Grid.Column="0"
+                    Background="#131B2B"
+                    BorderBrush="#253248"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10"
+                    Margin="0,0,12,0">
+                <Grid RowDefinitions="Auto,Auto,*">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding SearchQuery, Mode=TwoWay}"
+                                 Watermark="🔍 Buscar por título, ruta, organizador, teléfono, punto de reunión o participante..."
+                                 FontSize="12" />
+                        <Button Grid.Column="1"
+                                Classes="secondary"
+                                Command="{Binding ClearSearchCommand}"
+                                Content="Limpiar"
+                                Margin="6,0,0,0"
+                                Padding="10,6" />
+                    </Grid>
+
+                    <CheckBox Grid.Row="1"
+                              IsChecked="{Binding FilterNearReportDate, Mode=TwoWay}"
+                              IsVisible="{Binding HasFechaDescubrimiento}"
+                              Content="⭐ Mostrar solo salidas cercanas (±14 días) a la fecha de descubrimiento del reporte"
+                              FontSize="11"
+                              Foreground="#FDE047"
+                              Margin="0,0,0,8" />
+
+                    <DataGrid Grid.Row="2"
+                              ItemsSource="{Binding FilteredInvitaciones}"
+                              SelectedItem="{Binding SelectedInvitacion, Mode=TwoWay}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              CanUserSortColumns="True"
+                              SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="ID" Binding="{Binding Invitacion.IdInvitacion}" Width="70" />
+                            <DataGridTextColumn Header="Fecha Salida" Binding="{Binding FechaBadge}" Width="140" />
+                            <DataGridTextColumn Header="Título / Salida" Binding="{Binding Invitacion.Titulo}" Width="170" />
+                            <DataGridTextColumn Header="Ruta Asociada" Binding="{Binding RutaDisplay}" Width="180" />
+                            <DataGridTextColumn Header="Organizador" Binding="{Binding OrganizadorDisplay}" Width="180" />
+                            <DataGridTextColumn Header="Part." Binding="{Binding ParticipantesCount}" Width="55" />
+                            <DataGridTextColumn Header="Punto Reunión" Binding="{Binding Invitacion.PuntoEncuentro}" Width="170" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </Border>
+
+            <!-- PANEL DERECHO: ACCIONES DE SALIDA Y PARTICIPANTES INSCRITOS -->
+            <Border Grid.Column="1"
+                    Background="#131B2B"
+                    BorderBrush="#253248"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="12">
+                <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding HasSelectedInvitacion}">
+
+                    <!-- RESUMEN DE LA INVITACIÓN -->
+                    <Border Grid.Row="0"
+                            Background="#0F172A"
+                            BorderBrush="#334155"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="10"
+                            Margin="0,0,0,10">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding SelectedInvitacion.Invitacion.Titulo}"
+                                       FontWeight="Bold"
+                                       FontSize="14"
+                                       Foreground="#F8FAFC"
+                                       TextWrapping="Wrap" />
+                            <TextBlock FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap">
+                                <Run Text="🗺 Ruta: " Foreground="#94A3B8" />
+                                <Run Text="{Binding SelectedInvitacion.RutaDisplay}" FontWeight="SemiBold" Foreground="#38BDF8" />
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap">
+                                <Run Text="📅 Salida: " Foreground="#94A3B8" />
+                                <Run Text="{Binding SelectedInvitacion.Invitacion.FechaSalida}" />
+                                <Run Text=" | 🏛 " Foreground="#94A3B8" />
+                                <Run Text="{Binding SelectedInvitacion.Invitacion.IdAgrupacion}" />
+                            </TextBlock>
+                            <TextBlock FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap">
+                                <Run Text="👤 Organizador: " Foreground="#94A3B8" />
+                                <Run Text="{Binding SelectedInvitacion.OrganizadorDisplay}" Foreground="#34D399" />
+                            </TextBlock>
+
+                            <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Button Classes="primary"
+                                        Command="{Binding OpenRutaFromSelectedCommand}"
+                                        Padding="8,5"
+                                        Margin="0,0,6,4"
+                                        ToolTip.Tip="Abrir esta ruta en la ventana independiente de Rutas/Faros/Mapa">
+                                    <TextBlock Text="🗺️ Abrir Ruta en Rutas" FontSize="10" FontWeight="Bold" />
+                                </Button>
+
+                                <Button Classes="secondary"
+                                        Command="{Binding LinkRutaFromSelectedCommand}"
+                                        Padding="8,5"
+                                        Margin="0,0,6,4">
+                                    <TextBlock Text="📌 Vincular Ruta al Reporte" FontSize="10" />
+                                </Button>
+
+                                <Button Classes="secondary"
+                                        Command="{Binding InvestigateOrganizerCommand}"
+                                        Padding="8,5"
+                                        Margin="0,0,6,4">
+                                    <TextBlock Text="👤 Investigar Organizador" FontSize="10" />
+                                </Button>
+
+                                <Button Classes="danger"
+                                        Command="{Binding FlagOrganizerAsInfractorCommand}"
+                                        Padding="8,5"
+                                        Margin="0,0,6,4">
+                                    <TextBlock Text="📌 Organizador = Infractor" FontSize="10" />
+                                </Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- TÍTULO PARTICIPANTES -->
+                    <TextBlock Grid.Row="1"
+                               Text="{Binding SelectedParticipantes.Count, StringFormat='🎒 Participantes Inscritos en esta Salida ({0})'}"
+                               FontWeight="Bold"
+                               FontSize="12"
+                               Foreground="#38BDF8"
+                               Margin="0,0,0,6" />
+
+                    <!-- LISTA DE PARTICIPANTES -->
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="6">
+                            <Border Background="#0B0F19"
+                                    BorderBrush="#1E293B"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="12"
+                                    IsVisible="{Binding !SelectedParticipantes.Count}">
+                                <TextBlock Text="Sin participantes registrados en esta invitación."
+                                           FontSize="11"
+                                           Foreground="#64748B"
+                                           HorizontalAlignment="Center" />
+                            </Border>
+
+                            <ItemsControl ItemsSource="{Binding SelectedParticipantes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="inv:InvitacionParticipantDisplay">
+                                        <Border Background="#0F172A"
+                                                BorderBrush="#1E293B"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="0,0,0,6">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding NombreDisplay}"
+                                                               FontWeight="SemiBold"
+                                                               FontSize="12"
+                                                               Foreground="#F8FAFC"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding EstadoBadge}"
+                                                               FontSize="10"
+                                                               Foreground="#94A3B8" />
+                                                </Grid>
+                                                <TextBlock FontSize="10" Foreground="#94A3B8">
+                                                    <Run Text="{Binding Participante.EmailSenderista}" />
+                                                    <Run Text=" • Tel: " />
+                                                    <Run Text="{Binding Participante.TelefonoSenderista}" />
+                                                </TextBlock>
+                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0">
+                                                    <Button Classes="secondary"
+                                                            Command="{Binding $parent[Window].((inv:InvitacionesInvestigationViewModel)DataContext).InvestigateParticipantCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Padding="8,4"
+                                                            ToolTip.Tip="Abrir ventana de Senderistas para investigar, bloquear o sacar a este participante">
+                                                        <TextBlock Text="👤 Investigar / Sancionar" FontSize="10" />
+                                                    </Button>
+                                                    <Button Classes="danger"
+                                                            Command="{Binding $parent[Window].((inv:InvitacionesInvestigationViewModel)DataContext).FlagParticipantAsInfractorCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Padding="8,4"
+                                                            ToolTip.Tip="Señalar a este participante como infractor en el reporte (dejando al creador libre)">
+                                                        <TextBlock Text="📌 Señalar Infractor" FontSize="10" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- FOOTER -->
+        <Border Grid.Row="2"
+                Background="#0F172A"
+                BorderBrush="#1E293B"
+                BorderThickness="0,1,0,0"
+                Padding="10,6"
+                Margin="0,10,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding FilteredInvitaciones.Count, StringFormat='Invitaciones mostradas: {0} (Ventana independiente)'}"
+                           FontSize="11"
+                           Foreground="#94A3B8"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1"
+                        Classes="secondary"
+                        Content="Cerrar Ventana"
+                        Click="OnCloseWindowClick"
+                        Padding="12,5"
+                        FontSize="11" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

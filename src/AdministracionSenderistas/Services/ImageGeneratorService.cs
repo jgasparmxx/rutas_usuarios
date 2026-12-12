@@ -170,6 +170,43 @@ public static class ImageGeneratorService
         return $"data:image/jpeg;base64,{base64}";
     }
 
+    /// <summary>
+    /// Rota una imagen (en bytes) en incrementos de 90° (90, -90, 180, 270) usando SkiaSharp
+    /// y devuelve los nuevos bytes codificados en JPEG de alta calidad.
+    /// </summary>
+    public static byte[]? RotateImageBytes(byte[] sourceBytes, int degrees, int quality = 90)
+    {
+        if (sourceBytes == null || sourceBytes.Length == 0)
+            return null;
+
+        int angle = ((degrees % 360) + 360) % 360;
+        if (angle == 0)
+            return (byte[])sourceBytes.Clone();
+
+        using var srcBitmap = SKBitmap.Decode(sourceBytes);
+        if (srcBitmap == null)
+            return null;
+
+        bool swapDimensions = angle == 90 || angle == 270;
+        int newWidth = swapDimensions ? srcBitmap.Height : srcBitmap.Width;
+        int newHeight = swapDimensions ? srcBitmap.Width : srcBitmap.Height;
+
+        using var surface = SKSurface.Create(new SKImageInfo(newWidth, newHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
+        if (surface == null)
+            return null;
+
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.Black);
+        canvas.Translate(newWidth / 2f, newHeight / 2f);
+        canvas.RotateDegrees(angle);
+        canvas.Translate(-srcBitmap.Width / 2f, -srcBitmap.Height / 2f);
+        canvas.DrawBitmap(srcBitmap, 0, 0);
+
+        using var snapshot = surface.Snapshot();
+        using var encoded = snapshot.Encode(SKEncodedImageFormat.Jpeg, quality);
+        return encoded.ToArray();
+    }
+
     private static List<string> WrapText(string text, SKPaint paint, float maxWidth)
     {
         var result = new List<string>();

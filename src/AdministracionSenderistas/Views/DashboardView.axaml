@@ -231,48 +231,12 @@
                                 CommandParameter="Agrupaciones"
                                 Height="44"
                                 Padding="4,4"
-                                ToolTip.Tip="Agrupaciones (Clubs y asociaciones)">
+                                ToolTip.Tip="Agrupaciones (Clubs, asociaciones y sus invitaciones)">
                             <Grid ColumnDefinitions="36,*">
                                 <TextBlock Grid.Column="0" Text="🏛" FontSize="18" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" IsVisible="{Binding !IsSidebarCollapsed}">
                                     <TextBlock Text="Agrupaciones" FontWeight="SemiBold" FontSize="12" Foreground="#F1F5F9" />
-                                    <TextBlock Text="Clubs y asociaciones" FontSize="10" Foreground="#64748B" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-
-                        <!-- Invitaciones a Rutas -->
-                        <Button Classes="secondary"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Command="{Binding SelectTableCommand}"
-                                CommandParameter="Invitaciones"
-                                Height="44"
-                                Padding="4,4"
-                                ToolTip.Tip="Invitaciones (Salidas y convocatorias)">
-                            <Grid ColumnDefinitions="36,*">
-                                <TextBlock Grid.Column="0" Text="✉" FontSize="18" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" IsVisible="{Binding !IsSidebarCollapsed}">
-                                    <TextBlock Text="Invitaciones" FontWeight="SemiBold" FontSize="12" Foreground="#F1F5F9" />
-                                    <TextBlock Text="Salidas y convocatorias" FontSize="10" Foreground="#64748B" />
-                                </StackPanel>
-                            </Grid>
-                        </Button>
-
-                        <!-- Participantes -->
-                        <Button Classes="secondary"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Command="{Binding SelectTableCommand}"
-                                CommandParameter="Participantes"
-                                Height="44"
-                                Padding="4,4"
-                                ToolTip.Tip="Participantes (Inscripciones a salidas)">
-                            <Grid ColumnDefinitions="36,*">
-                                <TextBlock Grid.Column="0" Text="🎒" FontSize="18" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" IsVisible="{Binding !IsSidebarCollapsed}">
-                                    <TextBlock Text="Participantes" FontWeight="SemiBold" FontSize="12" Foreground="#F1F5F9" />
-                                    <TextBlock Text="Inscripciones a salidas" FontSize="10" Foreground="#64748B" />
+                                    <TextBlock Text="Clubs e invitaciones" FontSize="10" Foreground="#64748B" />
                                 </StackPanel>
                             </Grid>
                         </Button>
@@ -313,6 +277,37 @@
                             </Grid>
                         </Button>
 
+                        <!-- Reportes de Falta -->
+                        <Button Classes="secondary"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Command="{Binding SelectTableCommand}"
+                                CommandParameter="ReportesFalta"
+                                Height="46"
+                                Padding="4,4"
+                                BorderBrush="#EF4444"
+                                ToolTip.Tip="Reportes de Falta (Investigación y resolución de denuncias web)">
+                            <Grid ColumnDefinitions="36,*,Auto">
+                                <TextBlock Grid.Column="0" Text="🚨" FontSize="18" VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0" IsVisible="{Binding !IsSidebarCollapsed}">
+                                    <TextBlock Text="Reportes Falta" FontWeight="Bold" FontSize="12" Foreground="#FCA5A5" />
+                                    <TextBlock Text="Investigar y resolver" FontSize="10" Foreground="#94A3B8" />
+                                </StackPanel>
+                                <Border Grid.Column="2"
+                                        Background="#DC2626"
+                                        CornerRadius="10"
+                                        Padding="6,1"
+                                        Margin="0,0,4,0"
+                                        VerticalAlignment="Center"
+                                        IsVisible="{Binding HasPendingReportes}">
+                                    <TextBlock Text="{Binding PendingReportesCount}"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="#FFFFFF" />
+                                </Border>
+                            </Grid>
+                        </Button>
+
                     </StackPanel>
 
                     <!-- Bottom System & Cache Info Box -->
@@ -334,7 +329,7 @@
                 </Grid>
             </Border>
 
-            <!-- RIGHT AREA: TABS (TAB 1: GRID, TAB 2: FORMULARIO) -->
+            <!-- RIGHT AREA: TABS (TAB 1: GRID, TAB 2: FORMULARIO) O WORKSPACE DEDICADO DE REQUISITOS -->
             <Border Grid.Column="1"
                     Background="#131B2B"
                     BorderBrush="#253248"
@@ -342,8 +337,14 @@
                     CornerRadius="10"
                     ClipToBounds="True">
 
-                <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
-                            Padding="16">
+                <Panel>
+                    <!-- WORKSPACE DEDICADO PARA REQUISITOS DE SENDERISMO (SIN GRID, BOTONES POR NIVEL + MEMOS REDIMENSIONABLES) -->
+                    <views:RequisitosWorkspaceView DataContext="{Binding}"
+                                                   IsVisible="{Binding IsRequisitosWorkspaceActive}" />
+
+                    <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                                Padding="16"
+                                IsVisible="{Binding !IsRequisitosWorkspaceActive}">
 
                     <!-- ============================================== -->
                     <!-- TAB 1: GRID DE DATOS (VISUALIZACIÓN)           -->
@@ -376,16 +377,6 @@
 
                                 <!-- Action Buttons -->
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                    <Button Classes="primary"
-                                            Command="{Binding NewRecordCommand}"
-                                            IsVisible="{Binding CanCreateNew}"
-                                            ToolTip.Tip="Crear nuevo registro">
-                                        <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <TextBlock Text="+" FontWeight="Bold" />
-                                            <TextBlock Text="Nuevo" />
-                                        </StackPanel>
-                                    </Button>
-
                                     <Button Classes="secondary"
                                             Command="{Binding EditSelectedCommand}"
                                             IsEnabled="{Binding HasSelectedRecord}"
@@ -406,16 +397,20 @@
                                         </StackPanel>
                                     </Button>
 
+                                    <Button Classes="primary"
+                                            Command="{Binding NewRecordCommand}"
+                                            IsVisible="{Binding CanCreateNew}"
+                                            ToolTip.Tip="Agregar nuevo registro">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="+" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="Agregar" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
                                     <Button Classes="secondary"
                                             Command="{Binding RefreshCurrentTableCommand}"
                                             ToolTip.Tip="Refrescar datos desde API / Caché">
                                         <TextBlock Text="⟳" FontWeight="Bold" />
-                                    </Button>
-
-                                    <Button Classes="secondary"
-                                            Command="{Binding ExportCsvCommand}"
-                                            ToolTip.Tip="Exportar vista a archivo CSV">
-                                        <TextBlock Text="⬇ CSV" />
                                     </Button>
                                 </StackPanel>
                             </Grid>
@@ -440,6 +435,7 @@
                                         <DataGridTextColumn Header="Nivel" Binding="{Binding NivelSenderista}" Width="110" />
                                         <DataGridTextColumn Header="Fecha Nacimiento" Binding="{Binding FechaNacimiento}" Width="130" />
                                         <DataGridTextColumn Header="Mín. Distancia" Binding="{Binding MinimoLongitudKm}" Width="120" />
+                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="140" />
                                         <DataGridTextColumn Header="Rol" Binding="{Binding RolDescripcion}" Width="140" />
                                         <DataGridCheckBoxColumn Header="Bloqueado" Binding="{Binding Bloqueado}" Width="95" />
                                     </DataGrid.Columns>
@@ -461,110 +457,251 @@
                                         <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha}" Width="110" />
                                         <DataGridTextColumn Header="Dificultad" Binding="{Binding Dificultad}" Width="110" />
                                         <DataGridCheckBoxColumn Header="Pública" Binding="{Binding Publico}" Width="90" />
-                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding Agrupacion}" Width="110" />
+                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="145" />
                                         <DataGridTextColumn Header="Email Creador" Binding="{Binding EmailCreador}" Width="180" />
                                         <DataGridTextColumn Header="Duración Est." Binding="{Binding DuracionEstimada}" Width="120" />
                                         <DataGridTextColumn Header="Descripción" Binding="{Binding Descripcion}" Width="250" />
                                     </DataGrid.Columns>
                                 </DataGrid>
 
-                                <!-- DATAGRID: AGRUPACIONES -->
-                                <DataGrid ItemsSource="{Binding FilteredAgrupaciones}"
-                                          SelectedItem="{Binding SelectedAgrupacion, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Agrupaciones}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Agrupación" Binding="{Binding IdAgrupacion}" Width="130" />
-                                        <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="200" />
-                                        <DataGridTextColumn Header="Logo" Binding="{Binding TieneLogoTexto}" Width="80" />
-                                        <DataGridTextColumn Header="Responsable" Binding="{Binding Responsable}" Width="160" />
-                                        <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="130" />
-                                        <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="180" />
-                                        <DataGridTextColumn Header="Fecha Creación" Binding="{Binding FechaCreacion}" Width="140" />
-                                        <DataGridTextColumn Header="Ciudad" Binding="{Binding Ciudad}" Width="130" />
-                                        <DataGridTextColumn Header="Contacto" Binding="{Binding Contacto}" Width="150" />
-                                        <DataGridTextColumn Header="Clave (Admin Rol 'A')" Binding="{Binding Clave}" Width="200" />
-                                        <DataGridTextColumn Header="Descripción" Binding="{Binding Descripcion}" Width="240" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <!-- MAESTRO-DETALLE: AGRUPACIONES + GRID HIJO DE INVITACIONES (SOLO LECTURA) -->
+                                <Grid RowDefinitions="*,6,*"
+                                      IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Agrupaciones}}">
 
-                                <!-- DATAGRID: INVITACIONES -->
-                                <DataGrid ItemsSource="{Binding FilteredInvitaciones}"
-                                          SelectedItem="{Binding SelectedInvitacion, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Invitaciones}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Invitación" Binding="{Binding IdInvitacion}" Width="140" />
-                                        <DataGridTextColumn Header="Título" Binding="{Binding Titulo}" Width="220" />
-                                        <DataGridTextColumn Header="ID Ruta" Binding="{Binding IdRuta}" Width="130" />
-                                        <DataGridTextColumn Header="Fecha de Salida" Binding="{Binding FechaSalida}" Width="150" />
-                                        <DataGridTextColumn Header="Punto de Encuentro" Binding="{Binding PuntoEncuentro}" Width="180" />
-                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding IdAgrupacion}" Width="110" />
-                                        <DataGridTextColumn Header="Organizador" Binding="{Binding EmailOrganizador}" Width="180" />
-                                        <DataGridTextColumn Header="Cupo Máx." Binding="{Binding CupoMaximo}" Width="90" />
-                                        <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="100" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- GRID MAESTRO: AGRUPACIONES -->
+                                    <DataGrid Grid.Row="0"
+                                              ItemsSource="{Binding FilteredAgrupaciones}"
+                                              SelectedItem="{Binding SelectedAgrupacion, Mode=TwoWay}"
+                                              DoubleTapped="OnDataGridDoubleTapped"
+                                              AutoGenerateColumns="False"
+                                              IsReadOnly="True"
+                                              CanUserSortColumns="True"
+                                              SelectionMode="Single">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="ID Agrupación" Binding="{Binding IdAgrupacion}" Width="130" />
+                                            <DataGridTextColumn Header="Nombre" Binding="{Binding Nombre}" Width="200" />
+                                            <DataGridTextColumn Header="Logo" Binding="{Binding TieneLogoTexto}" Width="80" />
+                                            <DataGridTextColumn Header="Responsable" Binding="{Binding Responsable}" Width="160" />
+                                            <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="130" />
+                                            <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="180" />
+                                            <DataGridTextColumn Header="Fecha Creación" Binding="{Binding FechaCreacion}" Width="140" />
+                                            <DataGridTextColumn Header="Ciudad" Binding="{Binding Ciudad}" Width="130" />
+                                            <DataGridTextColumn Header="Contacto" Binding="{Binding Contacto}" Width="150" />
+                                            <DataGridTextColumn Header="Clave (Admin Rol 'A')" Binding="{Binding Clave}" Width="200" />
+                                            <DataGridTextColumn Header="Descripción" Binding="{Binding Descripcion}" Width="240" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
 
-                                <!-- DATAGRID: PARTICIPANTES -->
-                                <DataGrid ItemsSource="{Binding FilteredParticipantes}"
-                                          SelectedItem="{Binding SelectedParticipante, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Participantes}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Invitación" Binding="{Binding IdInvitacion}" Width="160" />
-                                        <DataGridTextColumn Header="Email Senderista" Binding="{Binding EmailSenderista}" Width="240" />
-                                        <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="130" />
-                                        <DataGridTextColumn Header="Fecha de Registro" Binding="{Binding FechaRegistro}" Width="160" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- DIVISOR AJUSTABLE -->
+                                    <GridSplitter Grid.Row="1"
+                                                  ResizeDirection="Rows"
+                                                  Background="#253248"
+                                                  Height="6"
+                                                  HorizontalAlignment="Stretch"
+                                                  ToolTip.Tip="Arrastra para ajustar el tamaño del panel de invitaciones" />
 
-                                <!-- DATAGRID: FRASES DIFICULTAD -->
-                                <DataGrid ItemsSource="{Binding FilteredFrasesDificultad}"
-                                          SelectedItem="{Binding SelectedFraseDificultad, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.FrasesDificultad}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Frase" Binding="{Binding Id}" Width="140" />
-                                        <DataGridTextColumn Header="Nivel Dificultad" Binding="{Binding Dificultad}" Width="140" />
-                                        <DataGridTextColumn Header="Frase / Mensaje" Binding="{Binding Frase}" Width="320" />
-                                        <DataGridTextColumn Header="Autor" Binding="{Binding Autor}" Width="180" />
-                                        <DataGridCheckBoxColumn Header="Activa" Binding="{Binding Activa}" Width="90" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- GRID HIJO: INVITACIONES DE LA AGRUPACIÓN SELECCIONADA (INFORMATIVO / SOLO LECTURA) -->
+                                    <Border Grid.Row="2"
+                                            Background="#0F172A"
+                                            BorderBrush="#334155"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10"
+                                            Margin="0,4,0,0">
+                                        <Grid RowDefinitions="Auto,*">
+                                            <!-- Encabezado y filtros rápidos -->
+                                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding SelectedAgrupacionInvitacionesHeader}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="12"
+                                                           Foreground="#38BDF8"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Grid.Column="1"
+                                                            Orientation="Horizontal"
+                                                            Spacing="5"
+                                                            IsVisible="{Binding HasSelectedAgrupacion}">
+                                                    <Button Classes="secondary"
+                                                            Content="Todas"
+                                                            Command="{Binding SetAgrupacionInvitacionesFilterCommand}"
+                                                            CommandParameter="Todas"
+                                                            FontSize="10"
+                                                            Padding="8,3" />
+                                                    <Button Classes="secondary"
+                                                            Content="Próximas"
+                                                            Command="{Binding SetAgrupacionInvitacionesFilterCommand}"
+                                                            CommandParameter="Próximas"
+                                                            FontSize="10"
+                                                            Padding="8,3" />
+                                                    <Button Classes="secondary"
+                                                            Content="Pasadas"
+                                                            Command="{Binding SetAgrupacionInvitacionesFilterCommand}"
+                                                            CommandParameter="Pasadas"
+                                                            FontSize="10"
+                                                            Padding="8,3" />
+                                                </StackPanel>
+                                            </Grid>
 
-                                <!-- DATAGRID: REQUISITOS SENDERISMO -->
-                                <DataGrid ItemsSource="{Binding FilteredRequisitosSenderismo}"
-                                          SelectedItem="{Binding SelectedRequisitoSenderismo, Mode=TwoWay}"
+                                            <!-- Contenido del grid hijo o mensajes guía -->
+                                            <Panel Grid.Row="1">
+                                                <!-- Estado vacío: ninguna agrupación seleccionada -->
+                                                <Border Background="#0B0F19"
+                                                        BorderBrush="#1E293B"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="16"
+                                                        IsVisible="{Binding !HasSelectedAgrupacion}">
+                                                    <TextBlock Text="👆 Haz clic en una agrupación de la tabla superior para consultar sus invitaciones y el número de participantes."
+                                                               FontSize="12"
+                                                               Foreground="#64748B"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Border>
+
+                                                <!-- Estado vacío: agrupación seleccionada sin invitaciones -->
+                                                <Border Background="#0B0F19"
+                                                        BorderBrush="#1E293B"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="16"
+                                                        IsVisible="{Binding HasSelectedAgrupacion}">
+                                                    <Panel>
+                                                        <TextBlock Text="ℹ Esta agrupación no tiene invitaciones registradas para el filtro seleccionado."
+                                                                   FontSize="12"
+                                                                   Foreground="#64748B"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"
+                                                                   IsVisible="{Binding !HasSelectedAgrupacionInvitaciones}" />
+
+                                                        <DataGrid ItemsSource="{Binding SelectedAgrupacionInvitaciones}"
+                                                                  AutoGenerateColumns="False"
+                                                                  IsReadOnly="True"
+                                                                  CanUserSortColumns="True"
+                                                                  SelectionMode="Single"
+                                                                  IsVisible="{Binding HasSelectedAgrupacionInvitaciones}">
+                                                            <DataGrid.Columns>
+                                                                <DataGridTextColumn Header="Fecha de Salida" Binding="{Binding FechaSalidaFormateada}" Width="165" />
+                                                                <DataGridTextColumn Header="Ruta" Binding="{Binding NombreRuta}" Width="240" />
+                                                                <DataGridTextColumn Header="Descripción de la Ruta" Binding="{Binding DescripcionRuta}" Width="*" />
+                                                                <DataGridTextColumn Header="Participantes" Binding="{Binding ParticipantesBadge}" Width="120" />
+                                                            </DataGrid.Columns>
+                                                        </DataGrid>
+                                                    </Panel>
+                                                </Border>
+                                            </Panel>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+
+                                <!-- DATAGRID: FRASES DIFICULTAD (OPCIÓN 1: 3 COLUMNAS REALES, MULTILÍNEA Y FILTRO POR CATEGORÍA) -->
+                                <Grid RowDefinitions="Auto,*"
+                                      IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.FrasesDificultad}}">
+
+                                    <!-- Filtros rápidos por Categoría / Dificultad -->
+                                    <Border Grid.Row="0"
+                                            Background="#0F172A"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,7"
+                                            Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="Filtrar por dificultad:"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#94A3B8"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,10,0" />
+                                            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Classes="secondary" Content="Todas" Command="{Binding SetFraseCategoriaFilterCommand}" CommandParameter="Todas" FontSize="11" Padding="10,4" Margin="0,0,6,0" />
+                                                <Button Classes="secondary" Content="🟢 Principiante (p)" Command="{Binding SetFraseCategoriaFilterCommand}" CommandParameter="Principiante" FontSize="11" Padding="10,4" Margin="0,0,6,0" />
+                                                <Button Classes="secondary" Content="🔵 Intermedio (i)" Command="{Binding SetFraseCategoriaFilterCommand}" CommandParameter="Intermedio" FontSize="11" Padding="10,4" Margin="0,0,6,0" />
+                                                <Button Classes="secondary" Content="🟠 Experto (e)" Command="{Binding SetFraseCategoriaFilterCommand}" CommandParameter="Experto" FontSize="11" Padding="10,4" Margin="0,0,6,0" />
+                                                <Button Classes="secondary" Content="🔴 Nivel Dios (d)" Command="{Binding SetFraseCategoriaFilterCommand}" CommandParameter="Nivel Dios" FontSize="11" Padding="10,4" Margin="0,0,6,0" />
+                                            </WrapPanel>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding FilterFraseCategoria, StringFormat='Activo: {0}'}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#38BDF8"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+
+                                    <DataGrid Grid.Row="1"
+                                              ItemsSource="{Binding FilteredFrasesDificultad}"
+                                              SelectedItem="{Binding SelectedFraseDificultad, Mode=TwoWay}"
+                                              DoubleTapped="OnDataGridDoubleTapped"
+                                              AutoGenerateColumns="False"
+                                              IsReadOnly="True"
+                                              CanUserSortColumns="True"
+                                              SelectionMode="Single">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="75" />
+
+                                            <DataGridTemplateColumn Header="Categoría / Dificultad" Width="165" SortMemberPath="Dificultad">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate x:DataType="models:FraseDificultad">
+                                                        <Border Background="{Binding CategoriaFondo}"
+                                                                BorderBrush="{Binding CategoriaColor}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="5"
+                                                                Padding="8,3"
+                                                                Margin="8,6"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding CategoriaBadge}"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{Binding CategoriaColor}" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+
+                                            <DataGridTemplateColumn Header="Frase / Mensaje (Completa)" Width="*" SortMemberPath="Frase">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate x:DataType="models:FraseDificultad">
+                                                        <TextBlock Text="{Binding Frase}"
+                                                                   TextWrapping="Wrap"
+                                                                   FontSize="12"
+                                                                   Foreground="#F1F5F9"
+                                                                   LineHeight="19"
+                                                                   Margin="10,8"
+                                                                   VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+
+                                <!-- DATAGRID: REPORTES DE FALTA -->
+                                <DataGrid ItemsSource="{Binding FilteredReportesFalta}"
+                                          SelectedItem="{Binding SelectedReporteFalta, Mode=TwoWay}"
                                           DoubleTapped="OnDataGridDoubleTapped"
                                           AutoGenerateColumns="False"
                                           IsReadOnly="True"
                                           CanUserSortColumns="True"
                                           SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.RequisitosSenderismo}}">
+                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.ReportesFalta}}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Requisito" Binding="{Binding Id}" Width="140" />
-                                        <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="150" />
-                                        <DataGridTextColumn Header="Requisito" Binding="{Binding Requisito}" Width="260" />
-                                        <DataGridTextColumn Header="Descripción Detallada" Binding="{Binding Descripcion}" Width="300" />
-                                        <DataGridCheckBoxColumn Header="Obligatorio" Binding="{Binding EsObligatorio}" Width="100" />
-                                        <DataGridCheckBoxColumn Header="Activo" Binding="{Binding Activo}" Width="90" />
+                                        <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="155" />
+                                        <DataGridTextColumn Header="Estado" Binding="{Binding EstadoDescripcion}" Width="120" />
+                                        <DataGridTextColumn Header="Prioridad" Binding="{Binding Prioridad}" Width="85" />
+                                        <DataGridTextColumn Header="Tipo" Binding="{Binding PropietarioTexto}" Width="105" />
+                                        <DataGridTextColumn Header="Tipo Falta" Binding="{Binding TipoFalta}" Width="145" />
+                                        <DataGridTextColumn Header="Ruta Referencia (Pista)" Binding="{Binding RutaReferencia}" Width="190" />
+                                        <DataGridTextColumn Header="Punto Referencia (Pista)" Binding="{Binding PuntoReferencia}" Width="180" />
+                                        <DataGridTextColumn Header="Reportante" Binding="{Binding ReportanteNombre}" Width="140" />
+                                        <DataGridTextColumn Header="Fecha Desc." Binding="{Binding FechaDescubrimiento}" Width="100" />
+                                        <DataGridTextColumn Header="Evidencia" Binding="{Binding EvidenciaTexto}" Width="80" />
+                                        <DataGridTextColumn Header="Ruta Inv." Binding="{Binding IdRutaInvestigada}" Width="95" />
+                                        <DataGridTextColumn Header="Faro #" Binding="{Binding PuntoIndiceTexto}" Width="65" />
+                                        <DataGridTextColumn Header="Infractor" Binding="{Binding EmailInfractor}" Width="170" />
+                                        <DataGridTextColumn Header="Acción Aplicada" Binding="{Binding AccionAplicada}" Width="150" />
                                     </DataGrid.Columns>
                                 </DataGrid>
 
@@ -586,14 +723,12 @@
                                                    IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Rutas}}" />
                                         <TextBlock Text="{Binding FilteredAgrupaciones.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
                                                    IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Agrupaciones}}" />
-                                        <TextBlock Text="{Binding FilteredInvitaciones.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
-                                                   IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Invitaciones}}" />
-                                        <TextBlock Text="{Binding FilteredParticipantes.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
-                                                   IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Participantes}}" />
                                         <TextBlock Text="{Binding FilteredFrasesDificultad.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
                                                    IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.FrasesDificultad}}" />
                                         <TextBlock Text="{Binding FilteredRequisitosSenderismo.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
                                                    IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.RequisitosSenderismo}}" />
+                                        <TextBlock Text="{Binding FilteredReportesFalta.Count}" FontSize="11" FontWeight="Bold" Foreground="#94A3B8"
+                                                   IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.ReportesFalta}}" />
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
@@ -611,7 +746,7 @@
                     <TabItem Header="✏ Formulario de Detalle y Edición"
                              FontSize="13"
                              FontWeight="SemiBold"
-                             IsEnabled="{Binding HasSelectedRecord}">
+                             IsEnabled="{Binding CanAccessForm}">
 
                         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
                             <StackPanel Spacing="16" HorizontalAlignment="Stretch">
@@ -1224,33 +1359,89 @@
                                                                                            VerticalAlignment="Center" />
                                                                             </Border>
 
-                                                                            <!-- Información del Punto -->
-                                                                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                                    <TextBlock Text="{Binding Nombre}"
+                                                                             <!-- Información del Punto -->
+                                                                            <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                                                                                <WrapPanel Orientation="Horizontal">
+                                                                                    <TextBlock Text="{Binding Index, StringFormat='Punto #{0}'}"
                                                                                                FontWeight="SemiBold"
-                                                                                               FontSize="13"
-                                                                                               Foreground="#F8FAFC" />
-                                                                                    <Border Background="#1E293B" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                                                                               FontSize="12"
+                                                                                               Foreground="#F8FAFC"
+                                                                                               VerticalAlignment="Center"
+                                                                                               Margin="0,0,8,2" />
+                                                                                    <Border Background="{Binding TipoPuntoFondo}"
+                                                                                            BorderBrush="{Binding TipoPuntoColor}"
+                                                                                            BorderThickness="1"
+                                                                                            CornerRadius="4"
+                                                                                            Padding="7,2"
+                                                                                            Margin="0,0,6,2"
+                                                                                            VerticalAlignment="Center">
+                                                                                        <TextBlock Text="{Binding TipoPuntoBadge}"
+                                                                                                   FontSize="10"
+                                                                                                   FontWeight="Bold"
+                                                                                                   Foreground="{Binding TipoPuntoColor}" />
+                                                                                    </Border>
+                                                                                    <Border Background="#1E293B" CornerRadius="4" Padding="6,2" Margin="0,0,6,2" VerticalAlignment="Center">
                                                                                         <TextBlock Text="{Binding ConectividadPctFormateada}" FontSize="10" Foreground="#34D399" />
                                                                                     </Border>
-                                                                                </StackPanel>
+                                                                                    <Border Background="#282208"
+                                                                                            BorderBrush="#EAB308"
+                                                                                            BorderThickness="1"
+                                                                                            CornerRadius="4"
+                                                                                            Padding="6,2"
+                                                                                            Margin="0,0,6,2"
+                                                                                            VerticalAlignment="Center"
+                                                                                            IsVisible="{Binding HasPendingPhotoRotation}">
+                                                                                        <TextBlock Text="{Binding PendingRotationBadge}" FontSize="10" Foreground="#FDE047" FontWeight="SemiBold" />
+                                                                                    </Border>
+                                                                                </WrapPanel>
 
-                                                                                <TextBlock Text="{Binding Descripcion}"
-                                                                                           FontSize="12"
-                                                                                           Foreground="#94A3B8"
-                                                                                           TextWrapping="Wrap" />
+                                                                                <!-- Tipo de Punto y Descripción (editable solo para Owner) -->
+                                                                                <Grid ColumnDefinitions="190,*" Margin="0,2,0,0">
+                                                                                    <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,8,0">
+                                                                                        <TextBlock Text="Tipo de Punto:" FontSize="10" Foreground="#94A3B8" />
+                                                                                        <ComboBox ItemsSource="{Binding AvailableTiposPunto}"
+                                                                                                  SelectedItem="{Binding SelectedTipoPunto, Mode=TwoWay}"
+                                                                                                  IsEnabled="{Binding CanEditAsOwner}"
+                                                                                                  HorizontalAlignment="Stretch"
+                                                                                                  MinHeight="32"
+                                                                                                  FontSize="11" />
+                                                                                    </StackPanel>
+                                                                                    <StackPanel Grid.Column="1" Spacing="2">
+                                                                                        <TextBlock Text="Descripción del Punto:" FontSize="10" Foreground="#94A3B8" />
+                                                                                        <TextBox Text="{Binding DescripcionEditable, Mode=TwoWay}"
+                                                                                                 IsReadOnly="{Binding !CanEditAsOwner}"
+                                                                                                 Watermark="Escribe la descripción del punto..."
+                                                                                                 TextWrapping="Wrap"
+                                                                                                 MinHeight="32"
+                                                                                                 FontSize="12"
+                                                                                                 Background="#0B0F19"
+                                                                                                 Foreground="#F1F5F9"
+                                                                                                 BorderBrush="#334155"
+                                                                                                 Padding="8,5" />
+                                                                                    </StackPanel>
+                                                                                </Grid>
 
                                                                                 <TextBlock Text="{Binding CoordenadasFormateadas}"
                                                                                            FontSize="11"
                                                                                            Foreground="#64748B" />
 
-                                                                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+                                                                                <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                                                    <Button Content="☁️ Subir Cambios a Nube"
+                                                                                            Command="{Binding SavePuntoToCloudCommand}"
+                                                                                            IsVisible="{Binding CanEditAsOwner}"
+                                                                                            IsEnabled="{Binding !IsSavingCloud}"
+                                                                                            Classes="primary"
+                                                                                            FontSize="10"
+                                                                                            Padding="8,4"
+                                                                                            Margin="0,0,6,4"
+                                                                                            ToolTip.Tip="Guardar descripción modificada y/o foto girada en la nube (Cloudinary + PostgreSQL)" />
+
                                                                                     <Button Content="🗺️ Ver en Recorrido"
                                                                                             Command="{Binding VerEnMapaCommand}"
                                                                                             Classes="secondary"
                                                                                             FontSize="10"
                                                                                             Padding="8,4"
+                                                                                            Margin="0,0,6,4"
                                                                                             ToolTip.Tip="Centrar y ampliar este faro directamente en el mapa interactivo de recorrido" />
 
                                                                                     <Button Content="🗑️ Eliminar Punto"
@@ -1258,11 +1449,12 @@
                                                                                             Classes="danger"
                                                                                             FontSize="10"
                                                                                             Padding="8,4"
+                                                                                            Margin="0,0,6,4"
                                                                                             ToolTip.Tip="Eliminar este punto pero conservando la traza GPS para seguir el camino" />
-                                                                                </StackPanel>
+                                                                                </WrapPanel>
                                                                             </StackPanel>
 
-                                                                            <!-- Foto Cloudinary (Miniatura y Botones: Ver / Bloquear) -->
+                                                                            <!-- Foto Cloudinary (Miniatura y Botones: Ver / Girar / Bloquear) -->
                                                                             <StackPanel Grid.Column="2"
                                                                                         Margin="12,0,0,0"
                                                                                         Spacing="4"
@@ -1270,7 +1462,7 @@
                                                                                         IsVisible="{Binding HasFoto}">
                                                                                 <!-- Miniatura interactiva: al dar clic agranda la foto -->
                                                                                 <Button Command="{Binding VerFotoCommand}"
-                                                                                        Width="80" Height="80"
+                                                                                        Width="88" Height="88"
                                                                                         Padding="0"
                                                                                         CornerRadius="6"
                                                                                         ClipToBounds="True"
@@ -1281,7 +1473,7 @@
                                                                                         HorizontalContentAlignment="Center"
                                                                                         VerticalContentAlignment="Center"
                                                                                         ToolTip.Tip="Clic para agrandar foto">
-                                                                                    <Panel Width="80" Height="80">
+                                                                                    <Panel Width="88" Height="88">
                                                                                         <Image Source="{Binding FotoBitmap}"
                                                                                                Stretch="UniformToFill" />
                                                                                         <ProgressBar IsIndeterminate="True"
@@ -1291,8 +1483,32 @@
                                                                                     </Panel>
                                                                                 </Button>
 
+                                                                                <!-- Controles rápidos para girar foto (solo Owner) -->
+                                                                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding CanRotatePhoto}">
+                                                                                    <Button Grid.Column="0"
+                                                                                            Content="↺ 90°"
+                                                                                            Command="{Binding RotateLeftCommand}"
+                                                                                            Classes="secondary"
+                                                                                            FontSize="10"
+                                                                                            Padding="4,3"
+                                                                                            Margin="0,0,2,0"
+                                                                                            HorizontalAlignment="Stretch"
+                                                                                            HorizontalContentAlignment="Center"
+                                                                                            ToolTip.Tip="Girar foto 90° a la izquierda" />
+                                                                                    <Button Grid.Column="1"
+                                                                                            Content="↻ 90°"
+                                                                                            Command="{Binding RotateRightCommand}"
+                                                                                            Classes="secondary"
+                                                                                            FontSize="10"
+                                                                                            Padding="4,3"
+                                                                                            Margin="2,0,0,0"
+                                                                                            HorizontalAlignment="Stretch"
+                                                                                            HorizontalContentAlignment="Center"
+                                                                                            ToolTip.Tip="Girar foto 90° a la derecha" />
+                                                                                </Grid>
+
                                                                                 <!-- Botón Clic para agrandar foto -->
-                                                                                <Button Content="🔍 Clic para agrandar foto"
+                                                                                <Button Content="🔍 Agrandar"
                                                                                         Command="{Binding VerFotoCommand}"
                                                                                         FontSize="9"
                                                                                         FontWeight="SemiBold"
@@ -1410,8 +1626,8 @@
 
                                             <!-- Controles del Logo -->
                                             <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="6">
-                                                <TextBlock Text="Logo de la Agrupación (Imagen)" FontWeight="SemiBold" FontSize="12" Foreground="#38BDF8" />
-                                                <TextBlock Text="{Binding FormAgrupacion.LogoSizeText, StringFormat='Estado: {0}'}" FontSize="11" Foreground="#94A3B8" />
+                                                <TextBlock Text="Logo de la Agrupación (Imagen Opcional)" FontWeight="SemiBold" FontSize="12" Foreground="#38BDF8" />
+                                                <TextBlock Text="{Binding FormAgrupacion.LogoSizeText, StringFormat='Estado: {0} (puedes guardar sin logo y agregarlo después)'}" FontSize="11" Foreground="#94A3B8" />
 
                                                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
                                                     <Button Content="📁 Seleccionar Imagen..."
@@ -1440,12 +1656,12 @@
                                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0">
                                         <!-- Fila 0: ID y Nombre -->
                                         <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Agrupación" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormAgrupacion.IdAgrupacion, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
+                                            <TextBlock Text="ID Agrupación *" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
+                                            <TextBox Text="{Binding FormAgrupacion.IdAgrupacion, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" Watermark="ej: CL2, VOLCANES" />
                                         </StackPanel>
                                         <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Nombre" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormAgrupacion.Nombre, Mode=TwoWay}" />
+                                            <TextBlock Text="Nombre *" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
+                                            <TextBox Text="{Binding FormAgrupacion.Nombre, Mode=TwoWay}" Watermark="Nombre de la agrupación o club" />
                                         </StackPanel>
 
                                         <!-- Fila 1: Responsable y Email -->
@@ -1516,123 +1732,40 @@
                                     </StackPanel>
                                 </StackPanel>
 
-                                <!-- FORMULARIO: INVITACION -->
-                                <StackPanel Spacing="12"
-                                            IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Invitaciones}}">
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" Margin="0">
-                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Invitación" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.IdInvitacion, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Título de la Salida" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.Titulo, Mode=TwoWay}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Ruta Asociada" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.IdRuta, Mode=TwoWay}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Fecha y Hora de Salida" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.FechaSalida, Mode=TwoWay}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="Punto de Encuentro" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.PuntoEncuentro, Mode=TwoWay}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="2" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Estado" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormInvitacion.Estado, Mode=TwoWay}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-
-                                <!-- FORMULARIO: PARTICIPANTE -->
-                                <StackPanel Spacing="12"
-                                            IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Participantes}}">
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0">
-                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Invitación" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormParticipante.IdInvitacion, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Email Senderista" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormParticipante.EmailSenderista, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="Estado (Inscrito, Confirmado...)" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormParticipante.Estado, Mode=TwoWay}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Fecha de Registro" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormParticipante.FechaRegistro, Mode=TwoWay}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-
                                 <!-- FORMULARIO: FRASE DIFICULTAD -->
                                 <StackPanel Spacing="12"
                                             IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.FrasesDificultad}}">
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0">
-                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Frase (Clave Primaria)" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormFraseDificultad.Id, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
+                                    <Grid ColumnDefinitions="220,*" Margin="0">
+                                        <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="4">
+                                            <TextBlock Text="ID Frase (Clave Primaria) *" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
+                                            <TextBox Text="{Binding FormFraseDificultad.Id, Mode=TwoWay}"
+                                                     IsEnabled="{Binding IsNewRecord}"
+                                                     Watermark="ej: p9, i9, e9, d9" />
                                         </StackPanel>
-                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Nivel de Dificultad (Fácil, Moderada, Difícil, Extrema)" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormFraseDificultad.Dificultad, Mode=TwoWay}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="Autor / Fuente" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormFraseDificultad.Autor, Mode=TwoWay}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,22,0,10">
-                                            <CheckBox IsChecked="{Binding FormFraseDificultad.Activa, Mode=TwoWay}" Content="Frase Activa" />
+                                        <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="4">
+                                            <TextBlock Text="Categoría / Dificultad de la Ruta *" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
+                                            <ComboBox ItemsSource="{Binding AvailableFraseCategorias}"
+                                                      SelectedItem="{Binding SelectedFormFraseCategoria, Mode=TwoWay}"
+                                                      HorizontalAlignment="Stretch" />
                                         </StackPanel>
                                     </Grid>
 
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Frase Motivacional o Descriptiva" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
+                                        <TextBlock Text="Frase Motivacional o Descriptiva *" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
                                         <TextBox Text="{Binding FormFraseDificultad.Frase, Mode=TwoWay}"
                                                  AcceptsReturn="True"
-                                                 Height="70" />
+                                                 TextWrapping="Wrap"
+                                                 MinHeight="95"
+                                                 Height="105"
+                                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                 Watermark="Escribe la frase que verá el senderista según la dificultad de la ruta..." />
                                     </StackPanel>
                                 </StackPanel>
 
-                                <!-- FORMULARIO: REQUISITO SENDERISMO -->
-                                <StackPanel Spacing="12"
-                                            IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.RequisitosSenderismo}}">
-                                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0">
-                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="ID Requisito (Clave Primaria)" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormRequisitoSenderismo.Id, Mode=TwoWay}" IsEnabled="{Binding IsNewRecord}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,10" Spacing="4">
-                                            <TextBlock Text="Categoría (Equipo Básico, Condición Física, Vestimenta, Seguridad...)" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormRequisitoSenderismo.Categoria, Mode=TwoWay}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,8,10" Spacing="4">
-                                            <TextBlock Text="Nombre del Requisito" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                            <TextBox Text="{Binding FormRequisitoSenderismo.Requisito, Mode=TwoWay}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="8,22,0,10" Orientation="Horizontal" Spacing="16">
-                                            <CheckBox IsChecked="{Binding FormRequisitoSenderismo.EsObligatorio, Mode=TwoWay}" Content="Es Obligatorio" />
-                                            <CheckBox IsChecked="{Binding FormRequisitoSenderismo.Activo, Mode=TwoWay}" Content="Activo" />
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Descripción / Recomendaciones" FontWeight="Medium" FontSize="12" Foreground="#CBD5E1" />
-                                        <TextBox Text="{Binding FormRequisitoSenderismo.Descripcion, Mode=TwoWay}"
-                                                 AcceptsReturn="True"
-                                                 Height="70" />
-                                    </StackPanel>
-                                </StackPanel>
+                                <!-- FORMULARIO: REPORTE DE FALTA (MESA DE INVESTIGACIÓN CON VENTANAS DESPEGABLES) -->
+                                <Panel IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.ReportesFalta}}">
+                                    <views:ReportesFaltaFormView DataContext="{Binding ReporteWorkspace}" />
+                                </Panel>
 
                                 <!-- Form Action Buttons -->
                                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,16,0,0">
@@ -1674,6 +1807,7 @@
                         </ScrollViewer>
                     </TabItem>
                 </TabControl>
+                </Panel>
             </Border>
 
         </Grid>
@@ -1775,17 +1909,49 @@
                     VerticalAlignment="Center">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <!-- Header Modal -->
-                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="{Binding CurrentViewingPhotoPoint.Descripcion}"
-                                       FontWeight="Bold" FontSize="15" Foreground="#F8FAFC" />
-                            <TextBlock Text="{Binding CurrentViewingPhotoPoint.CoordenadasTexto, StringFormat='Coordenadas: {0}'}"
-                                       FontSize="11" Foreground="#94A3B8" />
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                        <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding CurrentViewingPhotoPoint.Indice, StringFormat='Punto #{0}'}"
+                                           FontWeight="Bold" FontSize="14" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                <Border Background="{Binding CurrentViewingPhotoPoint.TipoPuntoFondo}"
+                                        BorderBrush="{Binding CurrentViewingPhotoPoint.TipoPuntoColor}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="7,2"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CurrentViewingPhotoPoint.TipoPuntoBadge}"
+                                               FontSize="10" FontWeight="Bold"
+                                               Foreground="{Binding CurrentViewingPhotoPoint.TipoPuntoColor}" />
+                                </Border>
+                                <TextBlock Text="{Binding CurrentViewingPhotoPoint.CoordenadasTexto, StringFormat='• Coordenadas: {0}'}"
+                                           FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                <Border Background="#282208"
+                                        BorderBrush="#EAB308"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="6,1"
+                                        IsVisible="{Binding CurrentViewingPhotoPoint.HasPendingPhotoRotation}">
+                                    <TextBlock Text="{Binding CurrentViewingPhotoPoint.PendingRotationBadge}"
+                                               FontSize="10" Foreground="#FDE047" FontWeight="SemiBold" />
+                                </Border>
+                            </StackPanel>
+
+                            <TextBox Text="{Binding CurrentViewingPhotoPoint.DescripcionEditable, Mode=TwoWay}"
+                                     IsReadOnly="{Binding !IsOwnerRole}"
+                                     Watermark="Descripción del punto..."
+                                     FontSize="12"
+                                     MinHeight="32"
+                                     Background="#0B0F19"
+                                     Foreground="#F8FAFC"
+                                     BorderBrush="#334155"
+                                     Padding="8,5" />
                         </StackPanel>
                         <Button Grid.Column="1"
                                 Classes="secondary"
                                 Command="{Binding ClosePhotoViewerCommand}"
                                 Padding="8,4"
+                                VerticalAlignment="Top"
                                 ToolTip.Tip="Cerrar visor">
                             <TextBlock Text="✕" FontWeight="Bold" FontSize="13" />
                         </Button>
@@ -1798,8 +1964,8 @@
                             BorderThickness="1"
                             CornerRadius="8"
                             ClipToBounds="True"
-                            MinHeight="360"
-                            Margin="0,0,0,12">
+                            MinHeight="340"
+                            Margin="0,0,0,10">
                         <Panel>
                             <Image Source="{Binding CurrentViewingPhotoPoint.FotoBitmap}"
                                    Stretch="Uniform"
@@ -1812,35 +1978,64 @@
                         </Panel>
                     </Border>
 
-                    <!-- Footer / Cloudinary Link y Moderación de Fotos -->
-                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto">
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding CurrentViewingPhotoPoint.FotoPath}"
-                                   FontSize="10"
-                                   Foreground="#64748B"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" />
+                    <!-- Footer / Rotación Owner, Nube y Moderación de Fotos -->
+                    <StackPanel Grid.Row="2" Spacing="8">
+                        <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsOwnerRole}">
+                            <Button Classes="secondary"
+                                    Command="{Binding CurrentViewingPhotoPoint.RotateLeftCommand}"
+                                    Padding="10,6"
+                                    Margin="0,0,6,4"
+                                    ToolTip.Tip="Girar fotografía 90° a la izquierda">
+                                <TextBlock Text="↺ Girar Izq 90°" FontWeight="SemiBold" FontSize="11" />
+                            </Button>
 
-                        <Button Grid.Column="1"
-                                Classes="danger"
-                                Command="{Binding RequestPointActionCommand}"
-                                CommandParameter="{Binding CurrentViewingPhotoPoint}"
-                                Margin="0,0,10,0"
-                                Padding="12,6"
-                                ToolTip.Tip="Eliminar este punto o sustituir la fotografía por un aviso con el motivo de retiro">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="🚫" />
-                                <TextBlock Text="Moderar Foto / Punto" FontWeight="SemiBold" FontSize="11" />
-                            </StackPanel>
-                        </Button>
+                            <Button Classes="secondary"
+                                    Command="{Binding CurrentViewingPhotoPoint.RotateRightCommand}"
+                                    Padding="10,6"
+                                    Margin="0,0,6,4"
+                                    ToolTip.Tip="Girar fotografía 90° a la derecha">
+                                <TextBlock Text="↻ Girar Der 90°" FontWeight="SemiBold" FontSize="11" />
+                            </Button>
 
-                        <Button Grid.Column="2"
-                                Classes="primary"
-                                Command="{Binding ClosePhotoViewerCommand}"
-                                Padding="16,6">
-                            <TextBlock Text="Cerrar" FontWeight="SemiBold" FontSize="12" />
-                        </Button>
-                    </Grid>
+                            <Button Classes="primary"
+                                    Command="{Binding CurrentViewingPhotoPoint.SavePuntoToCloudCommand}"
+                                    IsEnabled="{Binding !CurrentViewingPhotoPoint.IsSavingCloud}"
+                                    Padding="12,6"
+                                    Margin="0,0,6,4"
+                                    ToolTip.Tip="Subir foto girada a Cloudinary y guardar descripción en PostgreSQL">
+                                <TextBlock Text="☁️ Actualizar Foto / Descripción en la Nube" FontWeight="Bold" FontSize="11" />
+                            </Button>
+                        </WrapPanel>
+
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding CurrentViewingPhotoPoint.FotoPath}"
+                                       FontSize="10"
+                                       Foreground="#64748B"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+
+                            <Button Grid.Column="1"
+                                    Classes="danger"
+                                    Command="{Binding RequestPointActionCommand}"
+                                    CommandParameter="{Binding CurrentViewingPhotoPoint}"
+                                    Margin="0,0,10,0"
+                                    Padding="12,6"
+                                    ToolTip.Tip="Eliminar este punto o sustituir la fotografía por un aviso con el motivo de retiro">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="🚫" />
+                                    <TextBlock Text="Moderar Foto / Punto" FontWeight="SemiBold" FontSize="11" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Column="2"
+                                    Classes="secondary"
+                                    Command="{Binding ClosePhotoViewerCommand}"
+                                    Padding="16,6">
+                                <TextBlock Text="Cerrar" FontWeight="SemiBold" FontSize="12" />
+                            </Button>
+                        </Grid>
+                    </StackPanel>
                 </Grid>
             </Border>
         </Border>

@@ -12,6 +12,7 @@ public interface ISqliteCacheService
 
     // Senderistas
     Task<List<Senderista>> GetSenderistasAsync();
+    Task<SenderistaQueryResult> QuerySenderistasAsync(SenderistaQueryCriteria criteria);
     Task UpsertManySenderistasAsync(IEnumerable<Senderista> items);
     Task UpsertSenderistaAsync(Senderista item);
     Task DeleteSenderistaAsync(string email);
@@ -19,6 +20,9 @@ public interface ISqliteCacheService
 
     // Rutas
     Task<List<Ruta>> GetRutasAsync();
+    Task<List<Ruta>> GetRutasLightweightAsync();
+    Task<RutaQueryResult> QueryRutasAsync(RutaQueryCriteria criteria);
+    Task<string?> GetRutaDatosEncriptadosAsync(string id);
     Task UpsertManyRutasAsync(IEnumerable<Ruta> items);
     Task UpsertRutaAsync(Ruta item);
     Task DeleteRutaAsync(string id);
@@ -69,5 +73,13 @@ public interface ISqliteCacheService
     // Sync Metadata
     Task SetLastSyncTimeAsync(string tableName);
     Task<DateTime?> GetLastSyncTimeAsync(string tableName);
+
+    // Local Login Aliases & Preferences (never wiped on sync)
+    Task<string?> ResolveEmailByAliasAsync(string alias);
+    Task<string?> GetAliasByEmailAsync(string email);
+    Task<(bool Success, string Message)> SaveAliasForEmailAsync(string email, string alias);
+    Task DeleteAliasForEmailAsync(string email);
+    Task<string?> GetLocalPrefAsync(string key);
+    Task SetLocalPrefAsync(string key, string? value);
 }
 

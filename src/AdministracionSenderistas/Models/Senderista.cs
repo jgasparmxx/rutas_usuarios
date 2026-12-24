@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AdministracionSenderistas.Models;
@@ -18,7 +18,7 @@ public partial class Senderista : ObservableObject
     public string Nombre
     {
         get => _nombre;
-        set => SetProperty(ref _nombre, value);
+        set => SetProperty(ref _nombre, AdministracionSenderistas.Services.TextNormalizationHelper.RepairMojibakeIfNeeded(value));
     }
 
     private string _telefono = string.Empty;
@@ -137,11 +137,14 @@ public partial class Senderista : ObservableObject
     public string MinimoLongitudKm => $"{MinimoLongitud ?? 0} km";
 
     [JsonIgnore]
+    public string NivelDisplay => AdministracionSenderistas.Services.TextNormalizationHelper.FormatNivelDisplay(NivelSenderista);
+
+    [JsonIgnore]
     public string RolDescripcion => Rol switch
     {
-        "O" => "DueÃ±o / Superadmin",
+        "O" => "Dueño / Superadmin",
         "A" => "Administrador",
-        "G" => "GuÃ­a",
+        "G" => "Guía",
         "S" => "Senderista",
         _ => Rol
     };

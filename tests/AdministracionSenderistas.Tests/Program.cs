@@ -34,6 +34,26 @@ class Program
             TestRequisitosSenderismoAsync().GetAwaiter().GetResult();
             return;
         }
+        if (args.Length > 0 && args[0] == "--alias")
+        {
+            TestLocalLoginAliasAsync().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length > 0 && args[0] == "--senderistas-filter")
+        {
+            TestSenderistasFilterAndGroupingAsync().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length > 0 && args[0] == "--rutas-filter")
+        {
+            TestRutasFilterAndGroupingAsync().GetAwaiter().GetResult();
+            return;
+        }
+        if (args.Length > 0 && args[0] == "--analytics")
+        {
+            TestEntityAnalyticsAsync().GetAwaiter().GetResult();
+            return;
+        }
 
         Console.WriteLine("Testing ImageGeneratorService...");
         byte[] bytes = ImageGeneratorService.GenerateMotiveJpgBytes("Fotografía no representativa del camino o sendero", "Punto #3 (25.123, -100.456)");
@@ -697,6 +717,407 @@ class Program
         catch (Exception ex)
         {
             Console.WriteLine($"[WARN] Live PostgREST skipped/failed: {ex.Message}");
+        }
+    }
+
+    static async Task TestLocalLoginAliasAsync()
+    {
+        Console.WriteLine("=== Testing Local Login Alias & Remember Last Identifier ===");
+
+        string tempDb = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"test_alias_{Guid.NewGuid():N}.db");
+        try
+        {
+            var cache = new SqliteCacheService(tempDb);
+            await cache.InitializeAsync();
+
+            // Seed two Role 'O' senderistas in local cache + offline API stub
+            await cache.UpsertSenderistaAsync(new Senderista
+            {
+                Email = "owner1@test.com",
+                Nombre = "Gaspar Admin",
+                Telefono = "9611234567",
+                Rol = "O",
+                Bloqueado = false
+            });
+            await cache.UpsertSenderistaAsync(new Senderista
+            {
+                Email = "owner2@test.com",
+                Nombre = "Otro Admin",
+                Telefono = "9617654321",
+                Rol = "O",
+                Bloqueado = false
+            });
+
+            var offlineApi = new OfflineApiClientStub();
+            var auth = new AuthService(new JwtService(), cache, offlineApi);
+
+            // 1. Login con email normal
+            var loginEmail = await auth.LoginAsync("owner1@test.com", "4567");
+            bool step1 = loginEmail.Success && loginEmail.Session?.Username == "Gaspar Admin" && !loginEmail.Message.Contains("Superadmin");
+
+            // 2. Validaciones negativas de alias
+            var badShort = await auth.SaveCurrentUserAliasAsync("ab");
+            var badAt = await auth.SaveCurrentUserAliasAsync("gas@par");
+            var badSpace = await auth.SaveCurrentUserAliasAsync("gas par");
+            var badMaster = await auth.SaveCurrentUserAliasAsync("JGRBalam");
+            bool step2 = !badShort.Success && !badAt.Success && !badSpace.Success && !badMaster.Success;
+
+            // 3. Guardar alias válido (sin prellenar login)
+            var saveOk = await auth.SaveCurrentUserAliasAsync("gaspar");
+            var currentAlias = await auth.GetCurrentUserAliasAsync();
+            var loginVm = new AdministracionSenderistas.ViewModels.LoginViewModel(auth, () => { });
+            bool step3 = saveOk.Success && currentAlias == "gaspar" && string.IsNullOrEmpty(loginVm.Identifier);
+
+            // 4. Logout y volver a entrar usando alias en mayúsculas (case-insensitive)
+            auth.Logout();
+            var loginAlias = await auth.LoginAsync("GASPAR", "4567");
+            var loginAliasBadPass = await auth.LoginAsync("gaspar", "0000");
+            bool step4 = loginAlias.Success && loginAlias.Session?.Email == "owner1@test.com" && !loginAliasBadPass.Success;
+
+            // 5. Verificar que otro usuario no pueda robar el mismo alias en el mismo equipo
+            await auth.LoginAsync("owner2@test.com", "4321");
+            var collision = await auth.SaveCurrentUserAliasAsync("GASPAR");
+            bool step5 = !collision.Success;
+
+            // 6. Quitar alias del usuario 1 y verificar que ya no resuelve
+            await auth.LoginAsync("owner1@test.com", "4567");
+            await auth.DeleteCurrentUserAliasAsync();
+            var aliasAfterDel = await auth.GetCurrentUserAliasAsync();
+            auth.Logout();
+            var loginAfterDel = await auth.LoginAsync("gaspar", "4567");
+            bool step6 = aliasAfterDel == null && !loginAfterDel.Success;
+
+            if (step1 && step2 && step3 && step4 && step5 && step6)
+            {
+                Console.WriteLine("[PASS] All 6 local alias privacy & login checks passed!");
+            }
+            else
+            {
+                Console.WriteLine($"[FAIL] Checks: step1={step1}, step2={step2}, step3={step3}, step4={step4}, step5={step5}, step6={step6}");
+                Environment.ExitCode = 1;
+            }
+        }
+        finally
+        {
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            try { if (System.IO.File.Exists(tempDb)) System.IO.File.Delete(tempDb); } catch { }
+        }
+    }
+
+    private sealed class OfflineApiClientStub : IPostgrestApiClient
+    {
+        public string BaseUrl => "http://offline.local";
+        public Task<T?> GetAsync<T>(string endpoint, string token) => throw new System.Net.Http.HttpRequestException("Offline test stub");
+        public Task<T?> PostAsync<T>(string endpoint, object payload, string token, bool upsert = false) => throw new System.Net.Http.HttpRequestException("Offline test stub");
+        public Task<bool> PatchAsync(string endpoint, object payload, string token) => throw new System.Net.Http.HttpRequestException("Offline test stub");
+        public Task<bool> DeleteAsync(string endpoint, string token) => throw new System.Net.Http.HttpRequestException("Offline test stub");
+        public Task<bool> PingAsync() => Task.FromResult(false);
+    }
+
+    static async Task TestSenderistasFilterAndGroupingAsync()
+    {
+        Console.WriteLine("=== Testing Senderistas Unicode/Intl Encoding, Faceted Filters & SQLite GROUP BY ===");
+
+        // 1. Mojibake repair & RolDescripcion UTF-8 check
+        var sOwner = new Senderista { Rol = "O", Nombre = "JosÃ© PeÃ±a" };
+        var sGuia = new Senderista { Rol = "G", Nombre = "María de Lourdes Pérez Díaz" };
+        var sIntl = new Senderista { Rol = "S", Nombre = "François Müller São" };
+        bool utf8Ok = sOwner.RolDescripcion == "Dueño / Superadmin" &&
+                      sGuia.RolDescripcion == "Guía" &&
+                      sOwner.Nombre == "José Peña" &&
+                      sGuia.Nombre == "María de Lourdes Pérez Díaz" &&
+                      sIntl.Nombre == "François Müller São";
+
+        // 2. International diacritic-insensitive search
+        bool intlSearchOk =
+            TextNormalizationHelper.ContainsIgnoreDiacritics("Teresa López Saucedo", TextNormalizationHelper.NormalizeForSearch("lopez")) &&
+            TextNormalizationHelper.ContainsIgnoreDiacritics("norma Leticia Cedeño Ramírez", TextNormalizationHelper.NormalizeForSearch("cedeno")) &&
+            TextNormalizationHelper.ContainsIgnoreDiacritics("François Müller São", TextNormalizationHelper.NormalizeForSearch("francois")) &&
+            TextNormalizationHelper.ContainsIgnoreDiacritics("François Müller São", TextNormalizationHelper.NormalizeForSearch("muller")) &&
+            TextNormalizationHelper.ContainsIgnoreDiacritics("François Müller São", TextNormalizationHelper.NormalizeForSearch("sao"));
+
+        // 3. High-volume SQLite GROUP BY + drilldown + international sort (2,000 rows)
+        string tempDb = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"test_send_grp_{Guid.NewGuid():N}.db");
+        try
+        {
+            var cache = new SqliteCacheService(tempDb);
+            await cache.InitializeAsync();
+
+            var batch = new System.Collections.Generic.List<Senderista>(2005)
+            {
+                new() { Email = "a@t.com", Nombre = "alejandro", Sexo = "M", NivelSenderista = "principiante", Rol = "G", IdAgrupacion = "MH" },
+                new() { Email = "b@t.com", Nombre = "Ana Laura", Sexo = "F", NivelSenderista = "principiante", Rol = "S", IdAgrupacion = "MH" },
+                new() { Email = "c@t.com", Nombre = "norma Leticia Cedeño Ramírez", Sexo = "F", NivelSenderista = "principiante", Rol = "S", IdAgrupacion = "MH" },
+                new() { Email = "d@t.com", Nombre = "Teresa López Saucedo", Sexo = "F", NivelSenderista = "experto", Rol = "S", IdAgrupacion = "@&" }
+            };
+
+            string[] niveles = { "principiante", "intermedio", "experto" };
+            string[] sexos = { "M", "F" };
+            string[] agrups = { "MH", "CL1", "@&" };
+            string[] roles = { "S", "G", "A" };
+            for (int i = 0; i < 2000; i++)
+            {
+                batch.Add(new Senderista
+                {
+                    Email = $"user{i}@test.com",
+                    Nombre = $"Senderista {i:0000} López",
+                    Sexo = sexos[i % 2],
+                    NivelSenderista = niveles[i % 3],
+                    Rol = roles[i % 3],
+                    IdAgrupacion = agrups[i % 3]
+                });
+            }
+            await cache.ReplaceSenderistasAsync(batch);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var grpRes = await cache.QuerySenderistasAsync(new SenderistaQueryCriteria
+            {
+                GroupMode = SenderistaGroupMode.NivelYSexo
+            });
+            sw.Stop();
+            long groupMs = sw.ElapsedMilliseconds;
+
+            // Drilldown into principiante + F
+            sw.Restart();
+            var drillRes = await cache.QuerySenderistasAsync(new SenderistaQueryCriteria
+            {
+                GroupMode = SenderistaGroupMode.NivelYSexo,
+                SelectedGroupPrimaryKey = "principiante",
+                SelectedGroupSecondaryKey = "F"
+            });
+            sw.Stop();
+            long drillMs = sw.ElapsedMilliseconds;
+
+            // Search without accents ("cedeno") + check alphabetical order
+            var searchRes = await cache.QuerySenderistasAsync(new SenderistaQueryCriteria
+            {
+                SearchText = "cedeno",
+                GroupMode = SenderistaGroupMode.NivelYSexo
+            });
+
+            var orderCheck = await cache.QuerySenderistasAsync(new SenderistaQueryCriteria
+            {
+                AgrupacionFilter = "MH",
+                SearchText = "a"
+            });
+            int idxAle = orderCheck.Items.FindIndex(x => x.Nombre == "alejandro");
+            int idxAna = orderCheck.Items.FindIndex(x => x.Nombre == "Ana Laura");
+            int idxNorma = orderCheck.Items.FindIndex(x => x.Nombre.StartsWith("norma"));
+
+            bool sqlOk = grpRes.TotalMatchingFacets == 2004 &&
+                         grpRes.Groups.Count == 7 && // Todos + 3 niveles * 2 sexos
+                         drillRes.Items.Count > 0 &&
+                         drillRes.Items.All(x => string.Equals(x.NivelSenderista, "principiante", StringComparison.OrdinalIgnoreCase) && x.Sexo == "F") &&
+                         searchRes.Items.Count == 1 &&
+                         searchRes.Items[0].Email == "c@t.com" &&
+                         idxAle >= 0 && idxAna > idxAle && idxNorma > idxAna;
+
+            if (utf8Ok && intlSearchOk && sqlOk)
+            {
+                Console.WriteLine($"[PASS] UTF-8/Intl + 2,004-row SQLite GROUP BY ({groupMs}ms) + drilldown ({drillMs}ms, {drillRes.Items.Count} rows) passed!");
+            }
+            else
+            {
+                Console.WriteLine($"[FAIL] utf8Ok={utf8Ok}, intlSearchOk={intlSearchOk}, sqlOk={sqlOk} (total={grpRes.TotalMatchingFacets}, groups={grpRes.Groups.Count}, idxAle={idxAle}, idxAna={idxAna}, idxNorma={idxNorma})");
+                Environment.ExitCode = 1;
+            }
+        }
+        finally
+        {
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            try { if (System.IO.File.Exists(tempDb)) System.IO.File.Delete(tempDb); } catch { }
+        }
+    }
+
+    static async Task TestRutasFilterAndGroupingAsync()
+    {
+        Console.WriteLine("=== Testing Rutas Official Difficulty, Date Obsolescence, Lazy Blob & SQLite GROUP BY ===");
+
+        // 1. Official difficulty formula check
+        var rP = new Ruta { Id = "R1", Nombre = "Río San Palmar", DistanciaGps = 4200, DesnivelPositivo = 100 };
+        var rI = new Ruta { Id = "R2", Nombre = "La Campana", DistanciaGps = 8000, DesnivelPositivo = 300 };
+        var rE = new Ruta { Id = "R3", Nombre = "Colomitos", DistanciaGps = 12000, DesnivelPositivo = 1050 };
+        var rD = new Ruta { Id = "R4", Nombre = "Volcán Extremo", DistanciaGps = 28000, DesnivelPositivo = 1500 };
+        bool difOk = rP.Dificultad == "Principiante" &&
+                     rI.Dificultad == "Intermedio" &&
+                     rE.Dificultad == "Experto" &&
+                     rD.Dificultad == "Nivel Dios" &&
+                     Ruta.DificultadCriterioTooltip.Contains("1,200 m");
+
+        // 2. High-volume SQLite test (1,004 routes) + lazy datos_encriptados + date presets + GROUP BY
+        string tempDb = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"test_rutas_grp_{Guid.NewGuid():N}.db");
+        try
+        {
+            var cache = new SqliteCacheService(tempDb);
+            await cache.InitializeAsync();
+
+            var now = DateTime.Now;
+            var batch = new System.Collections.Generic.List<Ruta>(1004)
+            {
+                new() { Id = "RIO01", Nombre = "Río San Palmar", DistanciaGps = 4200, DesnivelPositivo = 90, DuracionSegundos = 5400, Agrupacion = "MH", Publico = true, FechaHoraInicio = now.AddDays(-10).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "SECRET_BLOB_RIO01" },
+                new() { Id = "OLD01", Nombre = "Sendero Viejo", DistanciaGps = 15000, DesnivelPositivo = 800, DuracionSegundos = 14400, Agrupacion = "MH", Publico = true, FechaHoraInicio = now.AddMonths(-14).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "SECRET_BLOB_OLD01" },
+                new() { Id = "MID01", Nombre = "Barranca Media", DistanciaGps = 9500, DesnivelPositivo = 350, DuracionSegundos = 10800, Agrupacion = "@&", Publico = false, FechaHoraInicio = now.AddMonths(-8).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "SECRET_BLOB_MID01" },
+                new() { Id = "DIOS1", Nombre = "Cumbre Alta", DistanciaGps = 30000, DesnivelPositivo = 1600, DuracionSegundos = 32000, Agrupacion = "CL1", Publico = true, FechaHoraInicio = now.AddDays(-5).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "SECRET_BLOB_DIOS1" }
+            };
+
+            for (int i = 0; i < 1000; i++)
+            {
+                double dist = (i % 4) switch { 0 => 3500, 1 => 9000, 2 => 18000, _ => 30000 };
+                double elev = (i % 4) switch { 0 => 80, 1 => 300, 2 => 900, _ => 1400 };
+                batch.Add(new Ruta
+                {
+                    Id = $"SYN{i:0000}",
+                    Nombre = $"Ruta Sintética {i:0000}",
+                    DistanciaGps = dist,
+                    DesnivelPositivo = elev,
+                    DuracionSegundos = 7200,
+                    Agrupacion = (i % 2 == 0) ? "MH" : "@&",
+                    Publico = (i % 3 != 0),
+                    FechaHoraInicio = now.AddDays(-(i % 450)).ToString("yyyy-MM-ddTHH:mm:ss"),
+                    DatosEncriptados = "BLOB_" + i
+                });
+            }
+            await cache.ReplaceRutasAsync(batch);
+
+            // Query ligero (NO debe cargar datos_encriptados) + GROUP BY Dificultad
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var grpRes = await cache.QueryRutasAsync(new RutaQueryCriteria
+            {
+                GroupMode = RutaGroupMode.Dificultad
+            });
+            sw.Stop();
+            long grpMs = sw.ElapsedMilliseconds;
+
+            bool lazyOk = grpRes.Items.Count == 1004 &&
+                          grpRes.Items.All(r => r.DatosEncriptados == null) &&
+                          grpRes.Groups.Count == 5; // Todos + 4 dificultades
+
+            // Carga perezosa bajo demanda + preservación de blob al hacer Upsert sin blob
+            string? loadedBlob = await cache.GetRutaDatosEncriptadosAsync("RIO01");
+            var rioLight = grpRes.Items.First(r => r.Id == "RIO01");
+            rioLight.Nombre = "Río San Palmar Editado";
+            await cache.UpsertRutaAsync(rioLight); // DatosEncriptados es null
+            string? preservedBlob = await cache.GetRutaDatosEncriptadosAsync("RIO01");
+            bool blobPreservedOk = loadedBlob == "SECRET_BLOB_RIO01" && preservedBlob == "SECRET_BLOB_RIO01";
+
+            // Filtro por antigüedad > 1 año (obsoleta)
+            var oldRes = await cache.QueryRutasAsync(new RutaQueryCriteria
+            {
+                DatePreset = RutaDatePreset.MasDe1Anio,
+                GroupMode = RutaGroupMode.Antiguedad
+            });
+            bool oldOk = oldRes.Items.Any(r => r.Id == "OLD01") &&
+                         oldRes.Items.All(r => r.Id != "RIO01" && r.Id != "DIOS1");
+
+            // Búsqueda internacional sin acentos ("rio") y por dificultad ("experto")
+            var searchRio = await cache.QueryRutasAsync(new RutaQueryCriteria { SearchText = "rio" });
+            var searchExp = await cache.QueryRutasAsync(new RutaQueryCriteria { SearchText = "experto", DatePreset = RutaDatePreset.MasDe1Anio });
+            bool searchOk = searchRio.Items.Any(r => r.Id == "RIO01") &&
+                            searchExp.Items.Any(r => r.Id == "OLD01");
+
+            if (difOk && lazyOk && blobPreservedOk && oldOk && searchOk)
+            {
+                Console.WriteLine($"[PASS] Rutas 4-tier difficulty + 1,004-row lightweight SQLite GROUP BY ({grpMs}ms) + lazy blob + obsolescence filter passed!");
+            }
+            else
+            {
+                Console.WriteLine($"[FAIL] difOk={difOk}, lazyOk={lazyOk}, blobPreservedOk={blobPreservedOk}, oldOk={oldOk}, searchOk={searchOk}");
+                Environment.ExitCode = 1;
+            }
+        }
+        finally
+        {
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            try { if (System.IO.File.Exists(tempDb)) System.IO.File.Delete(tempDb); } catch { }
+        }
+    }
+
+    static async Task TestEntityAnalyticsAsync()
+    {
+        Console.WriteLine("=== Testing Entity AnalyticsService (Senderistas, Rutas, Agrupaciones) ===");
+
+        string tempDb = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"test_analytics_{Guid.NewGuid():N}.db");
+        try
+        {
+            var cache = new SqliteCacheService(tempDb);
+            await cache.InitializeAsync();
+
+            var now = DateTime.Now;
+            await cache.ReplaceAgrupacionesAsync(new[]
+            {
+                new Agrupacion { IdAgrupacion = "MH", Nombre = "Montañistas Héroes" },
+                new Agrupacion { IdAgrupacion = "INACT", Nombre = "Club Inactivo" }
+            });
+
+            await cache.ReplaceSenderistasAsync(new[]
+            {
+                new Senderista { Email = "a@t.com", Nombre = "Ana López", Sexo = "F", FechaNacimiento = "1990-05-10", NivelSenderista = "principiante", Rol = "?", IdAgrupacion = "MH", TieneEnfermedadCronica = "S", MinimoLongitud = 4 },
+                new Senderista { Email = "b@t.com", Nombre = "Beto Ruiz", Sexo = "M", FechaNacimiento = "1980-02-15", NivelSenderista = "experto", Rol = "G", IdAgrupacion = "MH", AQuienesAvisar = "Mamá", AQuienAvisarTelefono1 = "3121112222", MinimoLongitud = 10 },
+                new Senderista { Email = "c@t.com", Nombre = "Carlos Solís", Sexo = "M", FechaNacimiento = "1972-11-20", NivelSenderista = "intermedio", Rol = "S", IdAgrupacion = "@&", Bloqueado = true, MinimoLongitud = 5 }
+            });
+
+            await cache.ReplaceRutasAsync(new[]
+            {
+                new Ruta { Id = "R1", Nombre = "Río Azul", DistanciaGps = 4500, DesnivelPositivo = 100, DuracionSegundos = 5400, Conectividad = 85, Agrupacion = "MH", EmailCreador = "b@t.com", Publico = true, FechaHoraInicio = now.AddDays(-15).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "HUGE_BLOB_NOT_READ" },
+                new Ruta { Id = "R2", Nombre = "Cumbre Vieja", DistanciaGps = 28000, DesnivelPositivo = 1400, DuracionSegundos = 28000, Conectividad = 0, Agrupacion = "@&", EmailCreador = "b@t.com", Publico = false, FechaHoraInicio = now.AddMonths(-15).ToString("yyyy-MM-ddTHH:mm:ss"), DatosEncriptados = "HUGE_BLOB_2" }
+            });
+
+            await cache.ReplaceInvitacionesAsync(new[]
+            {
+                new InvitacionRuta { IdInvitacion = "100", Titulo = "Salida Río Azul", IdRuta = "R1", IdAgrupacion = "MH", FechaSalida = now.AddDays(-5).ToString("yyyy-MM-ddTHH:mm:ss") }
+            });
+
+            await cache.ReplaceParticipantesAsync(new[]
+            {
+                new ParticipanteInvitacion { IdInvitacion = "100", EmailSenderista = "a@t.com" },
+                new ParticipanteInvitacion { IdInvitacion = "100", EmailSenderista = "b@t.com" }
+            });
+
+            var analytics = new AnalyticsService(cache);
+
+            var sGlobal = await analytics.ComputeSenderistasAnalyticsAsync(null);
+            var sFiltered = await analytics.ComputeSenderistasAnalyticsAsync(new SenderistaQueryCriteria { AgrupacionFilter = "MH" });
+            var rGlobal = await analytics.ComputeRutasAnalyticsAsync(null);
+            var rFiltered = await analytics.ComputeRutasAnalyticsAsync(new RutaQueryCriteria { DatePreset = RutaDatePreset.MasDe1Anio });
+            var agStats = await analytics.ComputeAgrupacionesAnalyticsAsync();
+
+            bool okS = sGlobal.TotalCount == 3 &&
+                       sGlobal.Kpis.Count == 5 &&
+                       sGlobal.Alerts.Any(a => a.Message.Contains("rol no estándar")) &&
+                       sGlobal.TopActivos.Count == 2 &&
+                       sFiltered.TotalCount == 2 && sFiltered.ScopeLabel == "Solo filtros actuales";
+
+            bool okR = rGlobal.TotalCount == 2 &&
+                       rGlobal.Kpis.Count == 5 &&
+                       rGlobal.ByDificultad.Count == 2 &&
+                       rGlobal.TopConvocadas.Count == 1 &&
+                       rGlobal.Alerts.Any(a => a.Message.Contains("más de 1 año")) &&
+                       rGlobal.Alerts.Any(a => a.Message.Contains("0% de conectividad")) &&
+                       rFiltered.TotalCount == 1;
+
+            bool okA = agStats.TotalCount == 2 &&
+                       agStats.Kpis.Count == 4 &&
+                       agStats.PerformanceRows.Count == 2 &&
+                       agStats.PerformanceRows[0].IdAgrupacion == "MH" &&
+                       agStats.PerformanceRows[0].Salidas == 1 &&
+                       agStats.PerformanceRows[0].AsistentesTotal == 2 &&
+                       agStats.PerformanceRows[0].EstadoBadge.Contains("Activa") &&
+                       agStats.PerformanceRows[1].EstadoBadge.Contains("Sin salidas");
+
+            if (okS && okR && okA)
+            {
+                Console.WriteLine($"[PASS] Analytics verified: Senderistas({sGlobal.ComputedMs}ms), Rutas({rGlobal.ComputedMs}ms), Agrupaciones({agStats.ComputedMs}ms).");
+            }
+            else
+            {
+                Console.WriteLine($"[FAIL] okS={okS}, okR={okR}, okA={okA}");
+                Environment.ExitCode = 1;
+            }
+        }
+        finally
+        {
+            try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); } catch { }
+            try { if (System.IO.File.Exists(tempDb)) System.IO.File.Delete(tempDb); } catch { }
         }
     }
 }

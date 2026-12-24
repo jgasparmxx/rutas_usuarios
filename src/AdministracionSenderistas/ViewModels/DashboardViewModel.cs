@@ -46,8 +46,79 @@ public partial class DashboardViewModel : ViewModelBase
     private List<ReporteFalta> _allReportesFalta = new();
 
     // Observable collections for Grid
-    public ObservableCollection<Senderista> FilteredSenderistas { get; } = new();
-    public ObservableCollection<Ruta> FilteredRutas { get; } = new();
+    [ObservableProperty]
+    private ObservableCollection<Senderista> _filteredSenderistas = new();
+
+    [ObservableProperty]
+    private ObservableCollection<SenderistaGroupSummary> _senderistaGroups = new();
+
+    public ObservableCollection<string> AvailableSenderistaAgrupacionFilters { get; } = new() { "Todas" };
+    public ObservableCollection<string> AvailableSenderistaNivelFilters { get; } = new() { "Todos" };
+    public ObservableCollection<string> AvailableSenderistaSexoFilters { get; } = new() { "Todos", "M", "F" };
+    public ObservableCollection<string> AvailableSenderistaRolFilters { get; } = new() { "Todos", "O", "A", "G", "S" };
+
+    public IReadOnlyList<SenderistaGroupModeOption> SenderistaGroupModeOptions { get; } = new List<SenderistaGroupModeOption>
+    {
+        new() { Mode = SenderistaGroupMode.Ninguno, Label = "Sin agrupar" },
+        new() { Mode = SenderistaGroupMode.Nivel, Label = "Nivel" },
+        new() { Mode = SenderistaGroupMode.Sexo, Label = "Sexo" },
+        new() { Mode = SenderistaGroupMode.NivelYSexo, Label = "Nivel → Sexo" },
+        new() { Mode = SenderistaGroupMode.Agrupacion, Label = "Agrupación" },
+        new() { Mode = SenderistaGroupMode.AgrupacionYNivel, Label = "Agrupación → Nivel" },
+        new() { Mode = SenderistaGroupMode.Rol, Label = "Rol" }
+    };
+
+    private System.Threading.CancellationTokenSource? _senderistaSearchDebounceCts;
+    private long _senderistaQuerySeq;
+    private bool _isUpdatingSenderistaFilters;
+    private string? _selectedSenderistaGroupPrimary;
+    private string? _selectedSenderistaGroupSecondary;
+    private string? _selectedSenderistaGroupLabel;
+
+    [ObservableProperty]
+    private ObservableCollection<Ruta> _filteredRutas = new();
+
+    [ObservableProperty]
+    private ObservableCollection<RutaGroupSummary> _rutaGroups = new();
+
+    public ObservableCollection<string> AvailableRutaAgrupacionFilters { get; } = new() { "Todas" };
+    public IReadOnlyList<string> AvailableRutaDificultadFilters { get; } = new List<string>
+    {
+        "Todas", "Principiante", "Intermedio", "Experto", "Nivel Dios"
+    };
+    public IReadOnlyList<string> AvailableRutaVisibilidadFilters { get; } = new List<string>
+    {
+        "Todas", "Públicas", "Privadas"
+    };
+    public IReadOnlyList<RutaDatePresetOption> RutaDatePresetOptions { get; } = new List<RutaDatePresetOption>
+    {
+        new() { Preset = RutaDatePreset.Todas, Label = "Todas las fechas" },
+        new() { Preset = RutaDatePreset.Ultimos30Dias, Label = "Últimos 30 días" },
+        new() { Preset = RutaDatePreset.Ultimos3Meses, Label = "Últimos 3 meses" },
+        new() { Preset = RutaDatePreset.Ultimos6Meses, Label = "Últimos 6 meses" },
+        new() { Preset = RutaDatePreset.MasDe6Meses, Label = "Más de 6 meses (revisar)" },
+        new() { Preset = RutaDatePreset.MasDe1Anio, Label = "Más de 1 año (obsoleta)" }
+    };
+    public IReadOnlyList<RutaGroupModeOption> RutaGroupModeOptions { get; } = new List<RutaGroupModeOption>
+    {
+        new() { Mode = RutaGroupMode.Ninguno, Label = "Sin agrupar" },
+        new() { Mode = RutaGroupMode.Dificultad, Label = "Dificultad" },
+        new() { Mode = RutaGroupMode.Agrupacion, Label = "Agrupación" },
+        new() { Mode = RutaGroupMode.AgrupacionYDificultad, Label = "Agrupación → Dificultad" },
+        new() { Mode = RutaGroupMode.Antiguedad, Label = "Antigüedad" },
+        new() { Mode = RutaGroupMode.AnioMes, Label = "Año → Mes" },
+        new() { Mode = RutaGroupMode.Visibilidad, Label = "Pública / Privada" }
+    };
+
+    public string RutaDificultadCriterioTooltip => Ruta.DificultadCriterioTooltip;
+
+    private System.Threading.CancellationTokenSource? _rutaSearchDebounceCts;
+    private long _rutaQuerySeq;
+    private long _rutaDetailsLoadSeq;
+    private bool _isUpdatingRutaFilters;
+    private string? _selectedRutaGroupPrimary;
+    private string? _selectedRutaGroupSecondary;
+    private string? _selectedRutaGroupLabel;
     public ObservableCollection<Agrupacion> FilteredAgrupaciones { get; } = new();
     public ObservableCollection<InvitacionRuta> FilteredInvitaciones { get; } = new();
     public ObservableCollection<ParticipanteInvitacion> FilteredParticipantes { get; } = new();
@@ -95,6 +166,12 @@ public partial class DashboardViewModel : ViewModelBase
 
     // Workspace dedicado a la investigación y resolución de Reportes de Falta
     public ReporteFaltaWorkspaceViewModel ReporteWorkspace { get; }
+
+    // Sub-ViewModel de la Pestaña 3: Estadísticas (Senderistas, Rutas, Agrupaciones)
+    public AnalyticsPanelViewModel Analytics { get; }
+
+    public bool CanShowAnalyticsTab =>
+        CurrentTable is ActiveTable.Senderistas or ActiveTable.Rutas or ActiveTable.Agrupaciones;
 
     // Selections
     [ObservableProperty]
@@ -678,7 +755,7 @@ public partial class DashboardViewModel : ViewModelBase
     }
 
     [ObservableProperty]
-    private int _selectedTabIndex; // 0: Grid, 1: Formulario
+    private int _selectedTabIndex; // 0: Grid, 1: Formulario, 2: Estadísticas
 
     partial void OnSelectedTabIndexChanged(int value)
     {
@@ -686,6 +763,17 @@ public partial class DashboardViewModel : ViewModelBase
         {
             SelectedTabIndex = 0;
             StatusBanner = "Debe seleccionar un registro de la lista antes de consultar o editar en el formulario.";
+        }
+        else if (value == 2)
+        {
+            if (!CanShowAnalyticsTab)
+            {
+                SelectedTabIndex = 0;
+            }
+            else
+            {
+                _ = Analytics.LoadForEntityAsync(CurrentTable);
+            }
         }
         else if (value == 0 && IsNewRecord)
         {
@@ -718,6 +806,71 @@ public partial class DashboardViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _filterRole = "Todos"; // Todos, O, A, G, S
+
+    [ObservableProperty]
+    private string _filterSenderistaAgrupacion = "Todas";
+
+    [ObservableProperty]
+    private string _filterSenderistaNivel = "Todos";
+
+    [ObservableProperty]
+    private string _filterSenderistaSexo = "Todos";
+
+    [ObservableProperty]
+    private SenderistaGroupModeOption? _selectedSenderistaGroupMode;
+
+    [ObservableProperty]
+    private int _senderistasMatchingFacetsCount;
+
+    public bool IsSenderistaGroupingActive =>
+        SelectedSenderistaGroupMode != null && SelectedSenderistaGroupMode.Mode != SenderistaGroupMode.Ninguno;
+
+    public bool HasActiveSenderistaFilters =>
+        !string.IsNullOrWhiteSpace(SearchQuery) ||
+        (!string.IsNullOrEmpty(FilterRole) && FilterRole != "Todos") ||
+        (!string.IsNullOrEmpty(FilterSenderistaAgrupacion) && FilterSenderistaAgrupacion != "Todas") ||
+        (!string.IsNullOrEmpty(FilterSenderistaNivel) && FilterSenderistaNivel != "Todos") ||
+        (!string.IsNullOrEmpty(FilterSenderistaSexo) && FilterSenderistaSexo != "Todos") ||
+        IsSenderistaGroupingActive;
+
+    public string SenderistaGroupDrilldownBanner =>
+        string.IsNullOrEmpty(_selectedSenderistaGroupPrimary)
+            ? $"Mostrando todos los grupos ({FilteredSenderistas.Count:N0} registros)"
+            : $"Grupo activo: {_selectedSenderistaGroupLabel} ({FilteredSenderistas.Count:N0} de {SenderistasMatchingFacetsCount:N0})";
+
+    [ObservableProperty]
+    private string _filterRutaAgrupacion = "Todas";
+
+    [ObservableProperty]
+    private string _filterRutaDificultad = "Todas";
+
+    [ObservableProperty]
+    private string _filterRutaVisibilidad = "Todas";
+
+    [ObservableProperty]
+    private RutaDatePresetOption? _selectedRutaDatePreset;
+
+    [ObservableProperty]
+    private RutaGroupModeOption? _selectedRutaGroupMode;
+
+    [ObservableProperty]
+    private int _rutasMatchingFacetsCount;
+
+    public bool IsRutaGroupingActive =>
+        SelectedRutaGroupMode != null && SelectedRutaGroupMode.Mode != RutaGroupMode.Ninguno;
+
+    public bool HasActiveRutaFilters =>
+        !string.IsNullOrWhiteSpace(SearchQuery) ||
+        (!string.IsNullOrEmpty(FilterRutaAgrupacion) && FilterRutaAgrupacion != "Todas") ||
+        (!string.IsNullOrEmpty(FilterRutaDificultad) && FilterRutaDificultad != "Todas") ||
+        (!string.IsNullOrEmpty(FilterRutaVisibilidad) && FilterRutaVisibilidad != "Todas") ||
+        (SelectedRutaDatePreset != null && SelectedRutaDatePreset.Preset != RutaDatePreset.Todas) ||
+        IsRutaGroupingActive;
+
+    public string RutaGroupDrilldownBanner =>
+        string.IsNullOrEmpty(_selectedRutaGroupPrimary)
+            ? $"Mostrando todos los grupos ({FilteredRutas.Count:N0} rutas)"
+            : $"Grupo activo: {_selectedRutaGroupLabel} ({FilteredRutas.Count:N0} de {RutasMatchingFacetsCount:N0})";
 
     [ObservableProperty]
     private bool _isLoading;
@@ -768,11 +921,82 @@ public partial class DashboardViewModel : ViewModelBase
     private Func<Task>? _pendingDeleteAction;
     private Action? _pendingCancelAction;
 
-    // User info
+    // User info & Local Login Alias
     public string CurrentUserName => _authService.CurrentSession?.Username ?? "Usuario";
     public string CurrentUserEmail => _authService.CurrentSession?.Email ?? "";
     public string CurrentUserRole => _authService.CurrentSession?.RoleDisplayName ?? "Superadmin";
     public string CurrentRoleCode => _authService.CurrentSession?.Role ?? "O";
+    public bool CanConfigureLocalAlias => !(_authService.CurrentSession?.IsMasterUser ?? false);
+
+    [ObservableProperty]
+    private string? _currentUserAlias;
+
+    public bool HasCurrentUserAlias => !string.IsNullOrWhiteSpace(CurrentUserAlias);
+    public string CurrentUserAliasTag => HasCurrentUserAlias ? $"({CurrentUserAlias})" : string.Empty;
+
+    partial void OnCurrentUserAliasChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasCurrentUserAlias));
+        OnPropertyChanged(nameof(CurrentUserAliasTag));
+    }
+
+    [ObservableProperty]
+    private bool _isAliasModalVisible;
+
+    [ObservableProperty]
+    private string _aliasInputText = string.Empty;
+
+    [ObservableProperty]
+    private string? _aliasModalError;
+
+    [RelayCommand]
+    public async Task OpenAliasModalAsync()
+    {
+        AliasModalError = null;
+        try
+        {
+            CurrentUserAlias = await _authService.GetCurrentUserAliasAsync();
+        }
+        catch { }
+        AliasInputText = CurrentUserAlias ?? string.Empty;
+        IsAliasModalVisible = true;
+    }
+
+    [RelayCommand]
+    public async Task SaveUserAliasAsync()
+    {
+        AliasModalError = null;
+        var (success, message) = await _authService.SaveCurrentUserAliasAsync(AliasInputText);
+        if (!success)
+        {
+            AliasModalError = message;
+            return;
+        }
+
+        CurrentUserAlias = AliasInputText.Trim();
+        IsAliasModalVisible = false;
+        StatusBanner = message;
+        IsBannerVisible = true;
+    }
+
+    [RelayCommand]
+    public async Task DeleteUserAliasAsync()
+    {
+        AliasModalError = null;
+        await _authService.DeleteCurrentUserAliasAsync();
+        CurrentUserAlias = null;
+        AliasInputText = string.Empty;
+        IsAliasModalVisible = false;
+        StatusBanner = "Alias local eliminado. Podrás seguir accediendo con tu correo electrónico.";
+        IsBannerVisible = true;
+    }
+
+    [RelayCommand]
+    public void CloseAliasModal()
+    {
+        IsAliasModalVisible = false;
+        AliasModalError = null;
+    }
 
     // Table Counts
     [ObservableProperty]
@@ -813,12 +1037,43 @@ public partial class DashboardViewModel : ViewModelBase
         IDataRepository repository,
         IAuthService authService,
         Action onLogout,
-        ICloudinaryService? cloudinaryService = null)
+        ICloudinaryService? cloudinaryService = null,
+        IAnalyticsService? analyticsService = null)
     {
         _repository = repository;
         _authService = authService;
         _onLogout = onLogout;
         _cloudinaryService = cloudinaryService ?? new CloudinaryService();
+        _selectedSenderistaGroupMode = SenderistaGroupModeOptions[0];
+        _selectedRutaDatePreset = RutaDatePresetOptions[0];
+        _selectedRutaGroupMode = RutaGroupModeOptions[0];
+
+        var resolvedAnalytics = analyticsService ?? new AnalyticsService(new SqliteCacheService());
+        Analytics = new AnalyticsPanelViewModel(
+            resolvedAnalytics,
+            _repository,
+            () => new SenderistaQueryCriteria
+            {
+                SearchText = SearchQuery,
+                AgrupacionFilter = FilterSenderistaAgrupacion,
+                NivelFilter = FilterSenderistaNivel,
+                SexoFilter = FilterSenderistaSexo,
+                RolFilter = FilterRole,
+                GroupMode = SelectedSenderistaGroupMode?.Mode ?? SenderistaGroupMode.Ninguno,
+                SelectedGroupPrimaryKey = _selectedSenderistaGroupPrimary,
+                SelectedGroupSecondaryKey = _selectedSenderistaGroupSecondary
+            },
+            () => new RutaQueryCriteria
+            {
+                SearchText = SearchQuery,
+                AgrupacionFilter = FilterRutaAgrupacion,
+                DificultadFilter = FilterRutaDificultad,
+                VisibilidadFilter = FilterRutaVisibilidad,
+                DatePreset = SelectedRutaDatePreset?.Preset ?? RutaDatePreset.Todas,
+                GroupMode = SelectedRutaGroupMode?.Mode ?? RutaGroupMode.Ninguno,
+                SelectedGroupPrimaryKey = _selectedRutaGroupPrimary,
+                SelectedGroupSecondaryKey = _selectedRutaGroupSecondary
+            });
 
         ReporteWorkspace = new ReporteFaltaWorkspaceViewModel(
             _repository,
@@ -852,6 +1107,12 @@ public partial class DashboardViewModel : ViewModelBase
     {
         try
         {
+            CurrentUserAlias = await _authService.GetCurrentUserAliasAsync();
+        }
+        catch { }
+
+        try
+        {
             _allAgrupaciones = await _repository.GetAgrupacionesAsync();
             RefreshAvailableAgrupaciones();
         }
@@ -881,12 +1142,533 @@ public partial class DashboardViewModel : ViewModelBase
 
     partial void OnSearchQueryChanged(string value)
     {
-        ApplyCurrentFilter();
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            ScheduleDebouncedSenderistasQuery();
+        }
+        else if (CurrentTable == ActiveTable.Rutas)
+        {
+            ScheduleDebouncedRutasQuery();
+        }
+        else
+        {
+            ApplyCurrentFilter();
+        }
+    }
+
+    partial void OnFilterRutaAgrupacionChanged(string value)
+    {
+        if (_isUpdatingRutaFilters) return;
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Rutas)
+        {
+            ResetSelectedRutaGroup();
+            _ = RefreshRutasViewAsync();
+        }
+    }
+
+    partial void OnFilterRutaDificultadChanged(string value)
+    {
+        if (_isUpdatingRutaFilters) return;
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Rutas)
+        {
+            ResetSelectedRutaGroup();
+            _ = RefreshRutasViewAsync();
+        }
+    }
+
+    partial void OnFilterRutaVisibilidadChanged(string value)
+    {
+        if (_isUpdatingRutaFilters) return;
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Rutas)
+        {
+            ResetSelectedRutaGroup();
+            _ = RefreshRutasViewAsync();
+        }
+    }
+
+    partial void OnSelectedRutaDatePresetChanged(RutaDatePresetOption? value)
+    {
+        if (_isUpdatingRutaFilters) return;
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Rutas)
+        {
+            ResetSelectedRutaGroup();
+            _ = RefreshRutasViewAsync();
+        }
+    }
+
+    partial void OnSelectedRutaGroupModeChanged(RutaGroupModeOption? value)
+    {
+        if (_isUpdatingRutaFilters) return;
+        ResetSelectedRutaGroup();
+        OnPropertyChanged(nameof(IsRutaGroupingActive));
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        if (CurrentTable == ActiveTable.Rutas)
+        {
+            _ = RefreshRutasViewAsync();
+        }
+    }
+
+    private void ResetSelectedRutaGroup()
+    {
+        _selectedRutaGroupPrimary = null;
+        _selectedRutaGroupSecondary = null;
+        _selectedRutaGroupLabel = null;
+        OnPropertyChanged(nameof(RutaGroupDrilldownBanner));
+    }
+
+    [RelayCommand]
+    public void SelectRutaGroup(RutaGroupSummary? group)
+    {
+        if (group == null) return;
+
+        if (group.IsAllItem)
+        {
+            ResetSelectedRutaGroup();
+        }
+        else
+        {
+            _selectedRutaGroupPrimary = group.PrimaryKey;
+            _selectedRutaGroupSecondary = group.SecondaryKey;
+            _selectedRutaGroupLabel = string.IsNullOrWhiteSpace(group.SubLabel) ||
+                                      group.SubLabel is "Dificultad oficial" or "Agrupación" or "Antigüedad de la ruta" or "Visibilidad"
+                ? group.DisplayLabel
+                : $"{group.DisplayLabel} → {group.SubLabel}";
+        }
+
+        OnPropertyChanged(nameof(RutaGroupDrilldownBanner));
+        _ = RefreshRutasViewAsync();
+    }
+
+    [RelayCommand]
+    public void ClearRutaFilters()
+    {
+        _isUpdatingRutaFilters = true;
+        try
+        {
+            SearchQuery = string.Empty;
+            FilterRutaAgrupacion = "Todas";
+            FilterRutaDificultad = "Todas";
+            FilterRutaVisibilidad = "Todas";
+            SelectedRutaDatePreset = RutaDatePresetOptions[0];
+            SelectedRutaGroupMode = RutaGroupModeOptions[0];
+            ResetSelectedRutaGroup();
+        }
+        finally
+        {
+            _isUpdatingRutaFilters = false;
+        }
+
+        OnPropertyChanged(nameof(IsRutaGroupingActive));
+        OnPropertyChanged(nameof(HasActiveRutaFilters));
+        _ = RefreshRutasViewAsync();
+    }
+
+    private void ScheduleDebouncedRutasQuery()
+    {
+        try
+        {
+            _rutaSearchDebounceCts?.Cancel();
+            _rutaSearchDebounceCts?.Dispose();
+        }
+        catch { }
+
+        var cts = new System.Threading.CancellationTokenSource();
+        _rutaSearchDebounceCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(220, cts.Token);
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                {
+                    if (!cts.IsCancellationRequested && CurrentTable == ActiveTable.Rutas)
+                    {
+                        await RefreshRutasViewAsync();
+                    }
+                });
+            }
+            catch (TaskCanceledException) { }
+            catch { }
+        });
+    }
+
+    private void RebuildRutaFilterOptions()
+    {
+        _isUpdatingRutaFilters = true;
+        try
+        {
+            if (SelectedRutaDatePreset == null)
+                SelectedRutaDatePreset = RutaDatePresetOptions[0];
+            if (SelectedRutaGroupMode == null)
+                SelectedRutaGroupMode = RutaGroupModeOptions[0];
+
+            string prevAgrup = FilterRutaAgrupacion;
+            var agrups = new List<string> { "Todas" };
+            bool hasIndep = _allRutas.Any(r => Agrupacion.IsIndependentCode(r.Agrupacion));
+            var distinctAgrups = _allRutas
+                .Where(r => !Agrupacion.IsIndependentCode(r.Agrupacion))
+                .Select(r => r.Agrupacion!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, TextNormalizationHelper.InternationalComparer)
+                .ToList();
+            agrups.AddRange(distinctAgrups);
+            if (hasIndep) agrups.Add($"Independiente ({Agrupacion.IndependentCode})");
+
+            AvailableRutaAgrupacionFilters.Clear();
+            foreach (var a in agrups) AvailableRutaAgrupacionFilters.Add(a);
+            FilterRutaAgrupacion = agrups.Contains(prevAgrup, StringComparer.OrdinalIgnoreCase) ? prevAgrup : "Todas";
+        }
+        finally
+        {
+            _isUpdatingRutaFilters = false;
+        }
+    }
+
+    public async Task RefreshRutasViewAsync()
+    {
+        long reqId = ++_rutaQuerySeq;
+        try
+        {
+            var mode = SelectedRutaGroupMode?.Mode ?? RutaGroupMode.Ninguno;
+            var preset = SelectedRutaDatePreset?.Preset ?? RutaDatePreset.Todas;
+            var criteria = new RutaQueryCriteria
+            {
+                SearchText = SearchQuery,
+                AgrupacionFilter = FilterRutaAgrupacion,
+                DificultadFilter = FilterRutaDificultad,
+                VisibilidadFilter = FilterRutaVisibilidad,
+                DatePreset = preset,
+                GroupMode = mode,
+                SelectedGroupPrimaryKey = _selectedRutaGroupPrimary,
+                SelectedGroupSecondaryKey = _selectedRutaGroupSecondary
+            };
+
+            var result = await _repository.QueryRutasLocalAsync(criteria);
+            if (reqId != _rutaQuerySeq)
+                return;
+
+            RutasMatchingFacetsCount = result.TotalMatchingFacets;
+            FilteredRutas = new ObservableCollection<Ruta>(result.Items);
+            RutaGroups = new ObservableCollection<RutaGroupSummary>(result.Groups);
+
+            if (!string.IsNullOrEmpty(_selectedRutaGroupPrimary) &&
+                !result.Groups.Any(g => !g.IsAllItem && g.IsSelected))
+            {
+                ResetSelectedRutaGroup();
+                var fallback = await _repository.QueryRutasLocalAsync(new RutaQueryCriteria
+                {
+                    SearchText = criteria.SearchText,
+                    AgrupacionFilter = criteria.AgrupacionFilter,
+                    DificultadFilter = criteria.DificultadFilter,
+                    VisibilidadFilter = criteria.VisibilidadFilter,
+                    DatePreset = criteria.DatePreset,
+                    GroupMode = criteria.GroupMode
+                });
+                if (reqId == _rutaQuerySeq)
+                {
+                    RutasMatchingFacetsCount = fallback.TotalMatchingFacets;
+                    FilteredRutas = new ObservableCollection<Ruta>(fallback.Items);
+                    RutaGroups = new ObservableCollection<RutaGroupSummary>(fallback.Groups);
+                }
+            }
+
+            OnPropertyChanged(nameof(RutaGroupDrilldownBanner));
+            UpdateNavigationState();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error en RefreshRutasViewAsync: {ex.Message}");
+        }
     }
 
     partial void OnFilterRoleChanged(string value)
     {
-        ApplyCurrentFilter();
+        if (_isUpdatingSenderistaFilters) return;
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            ResetSelectedSenderistaGroup();
+            _ = RefreshSenderistasViewAsync();
+        }
+    }
+
+    partial void OnFilterSenderistaAgrupacionChanged(string value)
+    {
+        if (_isUpdatingSenderistaFilters) return;
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            ResetSelectedSenderistaGroup();
+            _ = RefreshSenderistasViewAsync();
+        }
+    }
+
+    partial void OnFilterSenderistaNivelChanged(string value)
+    {
+        if (_isUpdatingSenderistaFilters) return;
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            ResetSelectedSenderistaGroup();
+            _ = RefreshSenderistasViewAsync();
+        }
+    }
+
+    partial void OnFilterSenderistaSexoChanged(string value)
+    {
+        if (_isUpdatingSenderistaFilters) return;
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            ResetSelectedSenderistaGroup();
+            _ = RefreshSenderistasViewAsync();
+        }
+    }
+
+    partial void OnSelectedSenderistaGroupModeChanged(SenderistaGroupModeOption? value)
+    {
+        if (_isUpdatingSenderistaFilters) return;
+        ResetSelectedSenderistaGroup();
+        OnPropertyChanged(nameof(IsSenderistaGroupingActive));
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        if (CurrentTable == ActiveTable.Senderistas)
+        {
+            _ = RefreshSenderistasViewAsync();
+        }
+    }
+
+    private void ResetSelectedSenderistaGroup()
+    {
+        _selectedSenderistaGroupPrimary = null;
+        _selectedSenderistaGroupSecondary = null;
+        _selectedSenderistaGroupLabel = null;
+        OnPropertyChanged(nameof(SenderistaGroupDrilldownBanner));
+    }
+
+    [RelayCommand]
+    public void SelectSenderistaGroup(SenderistaGroupSummary? group)
+    {
+        if (group == null) return;
+
+        if (group.IsAllItem)
+        {
+            ResetSelectedSenderistaGroup();
+        }
+        else
+        {
+            _selectedSenderistaGroupPrimary = group.PrimaryKey;
+            _selectedSenderistaGroupSecondary = group.SecondaryKey;
+            _selectedSenderistaGroupLabel = string.IsNullOrWhiteSpace(group.SubLabel) ||
+                                           group.SubLabel is "Nivel de senderista" or "Sexo" or "Agrupación" or "Rol de usuario"
+                ? group.DisplayLabel
+                : $"{group.DisplayLabel} → {group.SubLabel}";
+        }
+
+        OnPropertyChanged(nameof(SenderistaGroupDrilldownBanner));
+        _ = RefreshSenderistasViewAsync();
+    }
+
+    [RelayCommand]
+    public void ClearSenderistaFilters()
+    {
+        _isUpdatingSenderistaFilters = true;
+        try
+        {
+            SearchQuery = string.Empty;
+            FilterRole = "Todos";
+            FilterSenderistaAgrupacion = "Todas";
+            FilterSenderistaNivel = "Todos";
+            FilterSenderistaSexo = "Todos";
+            SelectedSenderistaGroupMode = SenderistaGroupModeOptions[0];
+            ResetSelectedSenderistaGroup();
+        }
+        finally
+        {
+            _isUpdatingSenderistaFilters = false;
+        }
+
+        OnPropertyChanged(nameof(IsSenderistaGroupingActive));
+        OnPropertyChanged(nameof(HasActiveSenderistaFilters));
+        _ = RefreshSenderistasViewAsync();
+    }
+
+    private void ScheduleDebouncedSenderistasQuery()
+    {
+        try
+        {
+            _senderistaSearchDebounceCts?.Cancel();
+            _senderistaSearchDebounceCts?.Dispose();
+        }
+        catch { }
+
+        var cts = new System.Threading.CancellationTokenSource();
+        _senderistaSearchDebounceCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(220, cts.Token);
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+                {
+                    if (!cts.IsCancellationRequested && CurrentTable == ActiveTable.Senderistas)
+                    {
+                        await RefreshSenderistasViewAsync();
+                    }
+                });
+            }
+            catch (TaskCanceledException) { }
+            catch { }
+        });
+    }
+
+    private void RebuildSenderistaFilterOptions()
+    {
+        _isUpdatingSenderistaFilters = true;
+        try
+        {
+            if (SelectedSenderistaGroupMode == null)
+                SelectedSenderistaGroupMode = SenderistaGroupModeOptions[0];
+
+            // Agrupaciones presentes
+            string prevAgrup = FilterSenderistaAgrupacion;
+            var agrups = new List<string> { "Todas" };
+            bool hasIndep = _allSenderistas.Any(s => Agrupacion.IsIndependentCode(s.IdAgrupacion));
+            var distinctAgrups = _allSenderistas
+                .Where(s => !Agrupacion.IsIndependentCode(s.IdAgrupacion))
+                .Select(s => s.IdAgrupacion!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, TextNormalizationHelper.InternationalComparer)
+                .ToList();
+            agrups.AddRange(distinctAgrups);
+            if (hasIndep) agrups.Add($"Independiente ({Agrupacion.IndependentCode})");
+
+            AvailableSenderistaAgrupacionFilters.Clear();
+            foreach (var a in agrups) AvailableSenderistaAgrupacionFilters.Add(a);
+            FilterSenderistaAgrupacion = agrups.Contains(prevAgrup, StringComparer.OrdinalIgnoreCase) ? prevAgrup : "Todas";
+
+            // Niveles presentes
+            string prevNivel = FilterSenderistaNivel;
+            var niveles = new List<string> { "Todos" };
+            bool hasEmptyNivel = _allSenderistas.Any(s => string.IsNullOrWhiteSpace(s.NivelSenderista));
+            var distinctNiveles = _allSenderistas
+                .Where(s => !string.IsNullOrWhiteSpace(s.NivelSenderista))
+                .Select(s => TextNormalizationHelper.FormatNivelDisplay(s.NivelSenderista))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, TextNormalizationHelper.InternationalComparer)
+                .ToList();
+            niveles.AddRange(distinctNiveles);
+            if (hasEmptyNivel) niveles.Add("Sin nivel");
+
+            AvailableSenderistaNivelFilters.Clear();
+            foreach (var n in niveles) AvailableSenderistaNivelFilters.Add(n);
+            FilterSenderistaNivel = niveles.Contains(prevNivel, StringComparer.OrdinalIgnoreCase) ? prevNivel : "Todos";
+
+            // Sexos presentes
+            string prevSexo = FilterSenderistaSexo;
+            var sexos = new List<string> { "Todos" };
+            bool hasEmptySexo = _allSenderistas.Any(s => string.IsNullOrWhiteSpace(s.Sexo));
+            var distinctSexos = _allSenderistas
+                .Where(s => !string.IsNullOrWhiteSpace(s.Sexo))
+                .Select(s => s.Sexo!.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            foreach (var sx in new[] { "M", "F" })
+            {
+                if (!distinctSexos.Contains(sx, StringComparer.OrdinalIgnoreCase))
+                    distinctSexos.Add(sx);
+            }
+            sexos.AddRange(distinctSexos);
+            if (hasEmptySexo) sexos.Add("Sin especificar");
+
+            AvailableSenderistaSexoFilters.Clear();
+            foreach (var sx in sexos) AvailableSenderistaSexoFilters.Add(sx);
+            FilterSenderistaSexo = sexos.Contains(prevSexo, StringComparer.OrdinalIgnoreCase) ? prevSexo : "Todos";
+
+            // Roles presentes (incluye O, A, G, S y cualquier rol atípico como '?')
+            string prevRol = FilterRole;
+            var roles = new List<string> { "Todos", "O", "A", "G", "S" };
+            foreach (var extraRol in _allSenderistas
+                .Where(s => !string.IsNullOrWhiteSpace(s.Rol))
+                .Select(s => s.Rol.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!roles.Contains(extraRol, StringComparer.OrdinalIgnoreCase))
+                    roles.Add(extraRol);
+            }
+            AvailableSenderistaRolFilters.Clear();
+            foreach (var r in roles) AvailableSenderistaRolFilters.Add(r);
+            FilterRole = roles.Contains(prevRol, StringComparer.OrdinalIgnoreCase) ? prevRol : "Todos";
+        }
+        finally
+        {
+            _isUpdatingSenderistaFilters = false;
+        }
+    }
+
+    public async Task RefreshSenderistasViewAsync()
+    {
+        long reqId = ++_senderistaQuerySeq;
+        try
+        {
+            var mode = SelectedSenderistaGroupMode?.Mode ?? SenderistaGroupMode.Ninguno;
+            var criteria = new SenderistaQueryCriteria
+            {
+                SearchText = SearchQuery,
+                AgrupacionFilter = FilterSenderistaAgrupacion,
+                NivelFilter = FilterSenderistaNivel,
+                SexoFilter = FilterSenderistaSexo,
+                RolFilter = FilterRole,
+                GroupMode = mode,
+                SelectedGroupPrimaryKey = _selectedSenderistaGroupPrimary,
+                SelectedGroupSecondaryKey = _selectedSenderistaGroupSecondary
+            };
+
+            var result = await _repository.QuerySenderistasLocalAsync(criteria);
+            if (reqId != _senderistaQuerySeq)
+                return; // Descartar resultados obsoletos si ya llegó una consulta más reciente
+
+            SenderistasMatchingFacetsCount = result.TotalMatchingFacets;
+            FilteredSenderistas = new ObservableCollection<Senderista>(result.Items);
+            SenderistaGroups = new ObservableCollection<SenderistaGroupSummary>(result.Groups);
+
+            // Si el grupo que estaba seleccionado quedó vacío tras cambiar filtros, volver a "Todos"
+            if (!string.IsNullOrEmpty(_selectedSenderistaGroupPrimary) &&
+                !result.Groups.Any(g => !g.IsAllItem && g.IsSelected))
+            {
+                ResetSelectedSenderistaGroup();
+                var fallback = await _repository.QuerySenderistasLocalAsync(new SenderistaQueryCriteria
+                {
+                    SearchText = criteria.SearchText,
+                    AgrupacionFilter = criteria.AgrupacionFilter,
+                    NivelFilter = criteria.NivelFilter,
+                    SexoFilter = criteria.SexoFilter,
+                    RolFilter = criteria.RolFilter,
+                    GroupMode = criteria.GroupMode
+                });
+                if (reqId == _senderistaQuerySeq)
+                {
+                    SenderistasMatchingFacetsCount = fallback.TotalMatchingFacets;
+                    FilteredSenderistas = new ObservableCollection<Senderista>(fallback.Items);
+                    SenderistaGroups = new ObservableCollection<SenderistaGroupSummary>(fallback.Groups);
+                }
+            }
+
+            OnPropertyChanged(nameof(SenderistaGroupDrilldownBanner));
+            UpdateNavigationState();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error en RefreshSenderistasViewAsync: {ex.Message}");
+        }
     }
 
     public IReadOnlyList<string> AvailableFraseCategorias => FraseDificultad.CategoriasOficiales;
@@ -1173,6 +1955,7 @@ public partial class DashboardViewModel : ViewModelBase
         SelectedTabIndex = 0; // Regresar a Grid al cambiar de tabla
         OnPropertyChanged(nameof(CanCreateNew));
         OnPropertyChanged(nameof(IsRequisitosWorkspaceActive));
+        OnPropertyChanged(nameof(CanShowAnalyticsTab));
         OnPropertyChanged(nameof(FormTitle));
         UpdateNavigationState();
         _ = LoadCurrentTableDataAsync();
@@ -1208,13 +1991,45 @@ public partial class DashboardViewModel : ViewModelBase
             FormRuta = value.Clone();
             IsNewRecord = false;
             OnPropertyChanged(nameof(SelectedFormRutaAgrupacion));
-            LoadRouteDetails(FormRuta);
+            if (string.IsNullOrWhiteSpace(FormRuta.DatosEncriptados))
+            {
+                _ = LoadRutaDatosEncriptadosLazyAsync(FormRuta);
+            }
+            else
+            {
+                LoadRouteDetails(FormRuta);
+            }
         }
         else
         {
             LoadRouteDetails(null);
         }
         UpdateNavigationState();
+    }
+
+    private async Task LoadRutaDatosEncriptadosLazyAsync(Ruta targetRuta)
+    {
+        long seq = ++_rutaDetailsLoadSeq;
+        try
+        {
+            string? blob = await _repository.GetRutaDatosEncriptadosAsync(targetRuta.Id);
+            if (seq != _rutaDetailsLoadSeq || FormRuta == null || !string.Equals(FormRuta.Id, targetRuta.Id, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (!string.IsNullOrWhiteSpace(blob))
+            {
+                FormRuta.DatosEncriptados = blob;
+                if (SelectedRuta != null && string.Equals(SelectedRuta.Id, targetRuta.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    SelectedRuta.DatosEncriptados = blob;
+                }
+            }
+            LoadRouteDetails(FormRuta);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] Error en carga perezosa de ruta {targetRuta.Id}: {ex.Message}");
+        }
     }
 
     partial void OnFormRutaChanged(Ruta value)
@@ -2129,11 +2944,15 @@ public partial class DashboardViewModel : ViewModelBase
                 case ActiveTable.Senderistas:
                     _allSenderistas = await _repository.GetSenderistasAsync(forceRefresh);
                     SenderistasCount = _allSenderistas.Count;
-                    break;
+                    RebuildSenderistaFilterOptions();
+                    await RefreshSenderistasViewAsync();
+                    return;
                 case ActiveTable.Rutas:
-                    _allRutas = await _repository.GetRutasAsync(forceRefresh);
+                    _allRutas = await _repository.GetRutasLightweightAsync(forceRefresh);
                     RutasCount = _allRutas.Count;
-                    break;
+                    RebuildRutaFilterOptions();
+                    await RefreshRutasViewAsync();
+                    return;
                 case ActiveTable.Agrupaciones:
                     _allAgrupaciones = await _repository.GetAgrupacionesAsync(forceRefresh);
                     AgrupacionesCount = _allAgrupaciones.Count;
@@ -2190,35 +3009,11 @@ public partial class DashboardViewModel : ViewModelBase
         switch (CurrentTable)
         {
             case ActiveTable.Senderistas:
-                var queryS = _allSenderistas.AsEnumerable();
-                if (!string.IsNullOrEmpty(FilterRole) && FilterRole != "Todos")
-                {
-                    queryS = queryS.Where(s => string.Equals(s.Rol, FilterRole, StringComparison.OrdinalIgnoreCase));
-                }
-                if (!string.IsNullOrEmpty(q))
-                {
-                    queryS = queryS.Where(s =>
-                        (s.Email?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (s.Nombre?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (s.Telefono?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (s.IdAgrupacion?.ToLowerInvariant().Contains(q) ?? false));
-                }
-                FilteredSenderistas.Clear();
-                foreach (var item in queryS) FilteredSenderistas.Add(item);
+                _ = RefreshSenderistasViewAsync();
                 break;
 
             case ActiveTable.Rutas:
-                var queryR = _allRutas.AsEnumerable();
-                if (!string.IsNullOrEmpty(q))
-                {
-                    queryR = queryR.Where(r =>
-                        (r.Nombre?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (r.Id?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (r.Agrupacion?.ToLowerInvariant().Contains(q) ?? false) ||
-                        (r.EmailCreador?.ToLowerInvariant().Contains(q) ?? false));
-                }
-                FilteredRutas.Clear();
-                foreach (var item in queryR) FilteredRutas.Add(item);
+                _ = RefreshRutasViewAsync();
                 break;
 
             case ActiveTable.Agrupaciones:

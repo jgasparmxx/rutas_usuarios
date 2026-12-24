@@ -72,6 +72,9 @@ public class DataRepository : IDataRepository
         return await _cacheService.GetSenderistasAsync();
     }
 
+    public Task<SenderistaQueryResult> QuerySenderistasLocalAsync(SenderistaQueryCriteria criteria)
+        => _cacheService.QuerySenderistasAsync(criteria);
+
     public async Task<bool> SaveSenderistaAsync(Senderista senderista)
     {
         // 1. Siempre persistir en SQLite local como caché inmediata
@@ -131,7 +134,7 @@ public class DataRepository : IDataRepository
     }
 
     // --- RUTAS ---
-    public async Task<List<Ruta>> GetRutasAsync(bool forceRefresh = false)
+    private async Task SyncRutasToCacheAsync(bool forceRefresh)
     {
         try
         {
@@ -164,9 +167,25 @@ public class DataRepository : IDataRepository
             IsOnline = false;
             NotifyStatus($"Modo sin conexión API en Rutas: {ex.Message}. Cargado desde SQLite.");
         }
+    }
 
+    public async Task<List<Ruta>> GetRutasAsync(bool forceRefresh = false)
+    {
+        await SyncRutasToCacheAsync(forceRefresh);
         return await _cacheService.GetRutasAsync();
     }
+
+    public async Task<List<Ruta>> GetRutasLightweightAsync(bool forceRefresh = false)
+    {
+        await SyncRutasToCacheAsync(forceRefresh);
+        return await _cacheService.GetRutasLightweightAsync();
+    }
+
+    public Task<RutaQueryResult> QueryRutasLocalAsync(RutaQueryCriteria criteria)
+        => _cacheService.QueryRutasAsync(criteria);
+
+    public Task<string?> GetRutaDatosEncriptadosAsync(string id)
+        => _cacheService.GetRutaDatosEncriptadosAsync(id);
 
     public async Task<bool> SaveRutaAsync(Ruta ruta)
     {

@@ -1,11 +1,39 @@
-﻿using System;
+using System;
+using System.Globalization;
 using System.Text.Json.Serialization;
+using AdministracionSenderistas.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AdministracionSenderistas.Models;
 
 public partial class Ruta : ObservableObject
 {
+    public const string DificultadCriterioTooltip =
+        "Criterio oficial de dificultad (Distancia GPS y Desnivel +):\n" +
+        "• 🟢 Principiante: < 5 km y < 150 m de desnivel +\n" +
+        "• 🔵 Intermedio: < 12 km y < 500 m de desnivel +\n" +
+        "• 🟠 Experto: < 25 km y < 1,200 m de desnivel +\n" +
+        "• 🔴 Nivel Dios: ≥ 25 km o ≥ 1,200 m de desnivel +\n" +
+        "(Nota: en requisitos de equipo, Experto y Nivel Dios comparten guía avanzada.)";
+
+    public static double ToKilometers(double? distanciaGps)
+    {
+        if (distanciaGps == null || distanciaGps <= 0) return 0.0;
+        // Las rutas de GPS suelen guardarse en metros (ej. 4829.24 m); si es > 100 asumimos metros
+        return distanciaGps.Value > 100.0 ? distanciaGps.Value / 1000.0 : distanciaGps.Value;
+    }
+
+    public static string CalcularDificultad(double? distanciaGps, double? desnivelPositivo)
+    {
+        double km = ToKilometers(distanciaGps);
+        double elev = desnivelPositivo ?? 0.0;
+
+        if (km < 5.0 && elev < 150.0) return "Principiante";
+        if (km < 12.0 && elev < 500.0) return "Intermedio";
+        if (km < 25.0 && elev < 1200.0) return "Experto";
+        return "Nivel Dios";
+    }
+
     private string _id = string.Empty;
     [JsonPropertyName("id")]
     public string Id
@@ -19,7 +47,7 @@ public partial class Ruta : ObservableObject
     public string Nombre
     {
         get => _nombre;
-        set => SetProperty(ref _nombre, value);
+        set => SetProperty(ref _nombre, TextNormalizationHelper.RepairMojibakeIfNeeded(value));
     }
 
     private string? _fecha;
@@ -27,7 +55,13 @@ public partial class Ruta : ObservableObject
     public string? Fecha
     {
         get => _fecha;
-        set => SetProperty(ref _fecha, value);
+        set
+        {
+            if (SetProperty(ref _fecha, value))
+            {
+                NotifyFechaChanged();
+            }
+        }
     }
 
     private double? _distanciaGps;
@@ -40,6 +74,7 @@ public partial class Ruta : ObservableObject
             if (SetProperty(ref _distanciaGps, value))
             {
                 OnPropertyChanged(nameof(DistanciaKmFormateada));
+                NotifyDificultadChanged();
             }
         }
     }
@@ -111,20 +146,68 @@ public partial class Ruta : ObservableObject
         ? $"Independiente ({Models.Agrupacion.IndependentCode})"
         : Agrupacion!;
 
-    private string? _dificultad = "Moderada";
+    private string? _dificultadOverride;
     [JsonIgnore]
     public string? Dificultad
     {
-        get => _dificultad;
-        set => SetProperty(ref _dificultad, value);
+        get => !string.IsNullOrWhiteSpace(_dificultadOverride) &&
+               !string.Equals(_dificultadOverride, "Moderada", StringComparison.OrdinalIgnoreCase)
+            ? _dificultadOverride
+            : DificultadCalculada;
+        set
+        {
+            if (SetProperty(ref _dificultadOverride, value))
+            {
+                NotifyDificultadChanged();
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string DificultadCalculada => CalcularDificultad(DistanciaGps, DesnivelPositivo);
+
+    [JsonIgnore]
+    public string DificultadBadge => Dificultad switch
+    {
+        "Principiante" => "🟢 Principiante",
+        "Intermedio" => "🔵 Intermedio",
+        "Experto" => "🟠 Experto",
+        "Nivel Dios" => "🔴 Nivel Dios",
+        _ => $"🏷️ {Dificultad}"
+    };
+
+    [JsonIgnore]
+    public string DificultadColor => Dificultad switch
+    {
+        "Principiante" => "#34D399",
+        "Intermedio" => "#38BDF8",
+        "Experto" => "#FB923C",
+        "Nivel Dios" => "#F87171",
+        _ => "#CBD5E1"
+    };
+
+    [JsonIgnore]
+    public string DificultadFondo => Dificultad switch
+    {
+        "Principiante" => "#064E3B",
+        "Intermedio" => "#0C2D48",
+        "Experto" => "#431407",
+        "Nivel Dios" => "#450A0A",
+        _ => "#1E293B"
+    };
 
     private string? _duracionEstimada;
     [JsonIgnore]
     public string? DuracionEstimada
     {
         get => _duracionEstimada;
-        set => SetProperty(ref _duracionEstimada, value);
+        set
+        {
+            if (SetProperty(ref _duracionEstimada, value))
+            {
+                OnPropertyChanged(nameof(DuracionFormateada));
+            }
+        }
     }
 
     private long? _duracionSegundos;
@@ -146,8 +229,20 @@ public partial class Ruta : ObservableObject
     public double? DesnivelPositivo
     {
         get => _desnivelPositivo;
-        set => SetProperty(ref _desnivelPositivo, value);
+        set
+        {
+            if (SetProperty(ref _desnivelPositivo, value))
+            {
+                OnPropertyChanged(nameof(DesnivelPositivoFormateado));
+                NotifyDificultadChanged();
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string DesnivelPositivoFormateado => DesnivelPositivo.HasValue && DesnivelPositivo.Value > 0
+        ? $"+{DesnivelPositivo.Value:0} m"
+        : "0 m";
 
     private double? _desnivelNegativo;
     [JsonPropertyName("desnivel_negativo")]
@@ -194,7 +289,13 @@ public partial class Ruta : ObservableObject
     public string? FechaHoraInicio
     {
         get => _fechaHoraInicio;
-        set => SetProperty(ref _fechaHoraInicio, value);
+        set
+        {
+            if (SetProperty(ref _fechaHoraInicio, value))
+            {
+                NotifyFechaChanged();
+            }
+        }
     }
 
     private string? _fechaHoraFin;
@@ -210,8 +311,45 @@ public partial class Ruta : ObservableObject
     public string? FechaRegistroNube
     {
         get => _fechaRegistroNube;
-        set => SetProperty(ref _fechaRegistroNube, value);
+        set
+        {
+            if (SetProperty(ref _fechaRegistroNube, value))
+            {
+                NotifyFechaChanged();
+            }
+        }
     }
+
+    [JsonIgnore]
+    public string? FechaReferenciaRaw =>
+        !string.IsNullOrWhiteSpace(FechaHoraInicio) ? FechaHoraInicio :
+        !string.IsNullOrWhiteSpace(FechaRegistroNube) ? FechaRegistroNube :
+        !string.IsNullOrWhiteSpace(Fecha) ? Fecha : null;
+
+    [JsonIgnore]
+    public DateTime? FechaReferenciaDt
+    {
+        get
+        {
+            string? raw = FechaReferenciaRaw;
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto))
+                return dto.LocalDateTime;
+            if (DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var dt))
+                return dt;
+            return null;
+        }
+    }
+
+    [JsonIgnore]
+    public string FechaDisplay => FechaReferenciaDt.HasValue
+        ? FechaReferenciaDt.Value.ToString("dd/MM/yyyy")
+        : "—";
+
+    [JsonIgnore]
+    public string FechaSortKey => FechaReferenciaDt.HasValue
+        ? FechaReferenciaDt.Value.ToString("yyyy-MM-dd")
+        : string.Empty;
 
     private string? _datosEncriptados;
     [JsonPropertyName("datos_encriptados")]
@@ -226,7 +364,7 @@ public partial class Ruta : ObservableObject
     public string? Descripcion
     {
         get => _descripcion;
-        set => SetProperty(ref _descripcion, value);
+        set => SetProperty(ref _descripcion, TextNormalizationHelper.RepairMojibakeIfNeeded(value));
     }
 
     [JsonIgnore]
@@ -234,10 +372,8 @@ public partial class Ruta : ObservableObject
     {
         get
         {
-            if (DistanciaGps == null || DistanciaGps <= 0) return "0.000 km";
-            // Si la distancia es > 100 probablemente viene en metros
-            double kms = DistanciaGps.Value > 100 ? DistanciaGps.Value / 1000.0 : DistanciaGps.Value;
-            return $"{kms:F3} km";
+            double kms = ToKilometers(DistanciaGps);
+            return $"{kms:F2} km";
         }
     }
 
@@ -253,17 +389,35 @@ public partial class Ruta : ObservableObject
             long hrs = totalSec / 3600;
             long mins = (totalSec % 3600) / 60;
             long secs = totalSec % 60;
-            return hrs > 0 ? $"{hrs}h {mins}m {secs}s" : $"{mins}m {secs}s";
+            return hrs > 0 ? $"{hrs}h {mins:00}m" : $"{mins}m {secs:00}s";
         }
     }
 
-        private string? _fupdate;
+    private string? _fupdate;
     [JsonPropertyName("fupdate")]
     public string? Fupdate
     {
         get => _fupdate;
         set => SetProperty(ref _fupdate, value);
     }
+
+    private void NotifyDificultadChanged()
+    {
+        OnPropertyChanged(nameof(Dificultad));
+        OnPropertyChanged(nameof(DificultadCalculada));
+        OnPropertyChanged(nameof(DificultadBadge));
+        OnPropertyChanged(nameof(DificultadColor));
+        OnPropertyChanged(nameof(DificultadFondo));
+    }
+
+    private void NotifyFechaChanged()
+    {
+        OnPropertyChanged(nameof(FechaReferenciaRaw));
+        OnPropertyChanged(nameof(FechaReferenciaDt));
+        OnPropertyChanged(nameof(FechaDisplay));
+        OnPropertyChanged(nameof(FechaSortKey));
+    }
+
     public Ruta Clone() => new()
     {
         Id = Id,
@@ -277,7 +431,7 @@ public partial class Ruta : ObservableObject
         TelefonoCreador = TelefonoCreador,
         Publico = Publico,
         Agrupacion = Agrupacion,
-        Dificultad = Dificultad,
+        Dificultad = DificultadCalculada,
         DuracionEstimada = DuracionEstimada,
         DuracionSegundos = DuracionSegundos,
         DesnivelPositivo = DesnivelPositivo,
@@ -294,4 +448,3 @@ public partial class Ruta : ObservableObject
         Fupdate = Fupdate
     };
 }
-

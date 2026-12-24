@@ -45,7 +45,7 @@ public class AuthService : IAuthService
 
             CurrentSession = new UserSession
             {
-                Username = "JGRBalam (Super Usuario Maestro)",
+                Username = "JGRBalam",
                 Email = masterEmail,
                 Telefono = masterTel,
                 Role = "O",
@@ -55,24 +55,35 @@ public class AuthService : IAuthService
                 IsMasterUser = true
             };
 
-            return (true, "Acceso concedido como Super Usuario Maestro.", CurrentSession);
+            return (true, "Bienvenido, JGRBalam.", CurrentSession);
         }
 
-        // 2. Senderistas con Rol 'O'
+        // 2. Resolver alias local si el usuario no ingresó un correo con '@'
+        string lookupEmail = identifier;
+        if (!identifier.Contains('@'))
+        {
+            var resolvedEmail = await _cacheService.ResolveEmailByAliasAsync(identifier);
+            if (!string.IsNullOrWhiteSpace(resolvedEmail))
+            {
+                lookupEmail = resolvedEmail.Trim();
+            }
+        }
+
+        // 3. Senderistas con Rol 'O'
         // Intentar buscar en API primero, o fallback a SQLite Caché
         Senderista? senderista = null;
         try
         {
             // Usamos un token temporal de lectura para consultar
-            string tempToken = _jwtService.GenerateToken(identifier, "O", "", null);
-            var results = await _apiClient.GetAsync<List<Senderista>>($"/senderistas?email=eq.{Uri.EscapeDataString(identifier)}", tempToken);
+            string tempToken = _jwtService.GenerateToken(lookupEmail, "O", "", null);
+            var results = await _apiClient.GetAsync<List<Senderista>>($"/senderistas?email=eq.{Uri.EscapeDataString(lookupEmail)}", tempToken);
             senderista = results?.FirstOrDefault();
         }
         catch
         {
             // Si la API falla o está offline, buscar en SQLite Cache
             var localList = await _cacheService.GetSenderistasAsync();
-            senderista = localList.FirstOrDefault(s => string.Equals(s.Email, identifier, StringComparison.OrdinalIgnoreCase));
+            senderista = localList.FirstOrDefault(s => string.Equals(s.Email, lookupEmail, StringComparison.OrdinalIgnoreCase));
         }
 
         if (senderista == null)
@@ -143,11 +154,51 @@ public class AuthService : IAuthService
             IsAuthenticated = true
         };
 
-        return (true, $"Bienvenido, {CurrentSession.Username} (Dueño / Superadmin).", CurrentSession);
+        return (true, $"Bienvenido, {CurrentSession.Username}.", CurrentSession);
     }
 
     public void Logout()
     {
         CurrentSession = null;
+    }
+
+    public async Task<string?> GetCurrentUserAliasAsync()
+    {
+        if (CurrentSession == null || CurrentSession.IsMasterUser || string.IsNullOrWhiteSpace(CurrentSession.Email))
+            return null;
+
+        return await _cacheService.GetAliasByEmailAsync(CurrentSession.Email);
+    }
+
+    public async Task<(bool Success, string Message)> SaveCurrentUserAliasAsync(string alias)
+    {
+        if (CurrentSession == null)
+            return (false, "No hay una sesión activa.");
+
+        if (CurrentSession.IsMasterUser)
+            return (false, "La cuenta maestra ya utiliza acceso corto ('JGRBalam').");
+
+        string clean = (alias ?? string.Empty).Trim();
+        if (clean.Length < 3 || clean.Length > 24)
+            return (false, "El alias debe tener entre 3 y 24 caracteres.");
+
+        if (clean.Contains('@') || clean.Any(char.IsWhiteSpace))
+            return (false, "El alias no puede contener espacios ni el símbolo '@'.");
+
+        if (!clean.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-'))
+            return (false, "Usa solo letras, números, punto (.), guion (-) o guion bajo (_).");
+
+        if (string.Equals(clean, "JGRBalam", StringComparison.OrdinalIgnoreCase))
+            return (false, "Ese alias está reservado por el sistema. Elige otro.");
+
+        return await _cacheService.SaveAliasForEmailAsync(CurrentSession.Email, clean);
+    }
+
+    public async Task DeleteCurrentUserAliasAsync()
+    {
+        if (CurrentSession == null || CurrentSession.IsMasterUser || string.IsNullOrWhiteSpace(CurrentSession.Email))
+            return;
+
+        await _cacheService.DeleteAliasForEmailAsync(CurrentSession.Email);
     }
 }

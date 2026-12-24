@@ -35,12 +35,12 @@
                                    VerticalAlignment="Center" />
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="ADMINISTRACIÓN SENDERISTAS"
+                        <TextBlock Text="ADMINISTRACIÓN SENDERISTA"
                                    FontSize="15"
                                    FontWeight="Bold"
                                    Foreground="#F8FAFC"
                                    LetterSpacing="0.8" />
-                        <TextBlock Text="Panel de Gestión BD PostgreSQL (Neon) &amp; PostgREST"
+                        <TextBlock Text="Gestión de Comunidad y Rutas"
                                    FontSize="11"
                                    Foreground="#64748B" />
                     </StackPanel>
@@ -53,12 +53,15 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
 
-                    <!-- User badge -->
-                    <Border Background="#1E293B"
+                    <!-- User badge (clickeable para configurar alias local; el alias se mantiene oculto de la barra) -->
+                    <Button Command="{Binding OpenAliasModalCommand}"
+                            Background="#1E293B"
                             BorderBrush="#334155"
                             BorderThickness="1"
                             CornerRadius="20"
-                            Padding="12,5">
+                            Padding="14,6"
+                            Cursor="Hand"
+                            ToolTip.Tip="Clic para configurar un alias rápido de inicio de sesión en este equipo">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="👤" VerticalAlignment="Center" FontSize="12" />
                             <TextBlock Text="{Binding CurrentUserName}"
@@ -66,17 +69,13 @@
                                        FontWeight="SemiBold"
                                        Foreground="#E2E8F0"
                                        VerticalAlignment="Center" />
-                            <!-- Role Pill Badge -->
-                            <Border Background="#065F46"
-                                    CornerRadius="10"
-                                    Padding="8,2">
-                                <TextBlock Text="{Binding CurrentUserRole}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Foreground="#6EE7B7" />
-                            </Border>
+                            <TextBlock Text="✎"
+                                       FontSize="11"
+                                       Foreground="#64748B"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding CanConfigureLocalAlias}" />
                         </StackPanel>
-                    </Border>
+                    </Button>
 
                 </StackPanel>
 
@@ -151,12 +150,12 @@
                         <!-- Expanded Header -->
                         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsSidebarCollapsed}">
                             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center" Margin="4,0,0,0">
-                                <TextBlock Text="TABLAS BD"
+                                <TextBlock Text="OPCIONES"
                                            FontSize="12"
                                            FontWeight="Bold"
                                            Foreground="#F8FAFC"
                                            LetterSpacing="1.1" />
-                                <TextBlock Text="PostgreSQL Neon"
+                                <TextBlock Text="Menú principal"
                                            FontSize="10"
                                            Foreground="#64748B" />
                             </StackPanel>
@@ -320,9 +319,9 @@
                             Margin="0,14,0,0"
                             IsVisible="{Binding !IsSidebarCollapsed}">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="⚡ Modo Activo" FontWeight="SemiBold" FontSize="10" Foreground="#38BDF8" />
-                            <TextBlock Text="• Caché SQLite local" FontSize="9" Foreground="#94A3B8" />
-                            <TextBlock Text="• API PostgREST Neon" FontSize="9" Foreground="#94A3B8" />
+                            <TextBlock Text="⚡ Sincronización" FontWeight="SemiBold" FontSize="10" Foreground="#38BDF8" />
+                            <TextBlock Text="• Respaldo local activo" FontSize="9" Foreground="#94A3B8" />
+                            <TextBlock Text="• Conectado a la nube" FontSize="9" Foreground="#94A3B8" />
                         </StackPanel>
                     </Border>
 
@@ -355,28 +354,16 @@
                         <Grid RowDefinitions="Auto,*,Auto" Margin="0,12,0,0">
 
                             <!-- Filter & Action Toolbar -->
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
 
                                 <!-- Search Box -->
                                 <TextBox Grid.Column="0"
                                          Text="{Binding SearchQuery, Mode=TwoWay}"
-                                         Watermark="🔍 Buscar en tabla actual (correo, nombre, id, teléfono...)"
+                                         Watermark="🔍 Buscar en tabla actual (correo, nombre sin importar acentos, teléfono, agrupación...)"
                                          Margin="0,0,8,0" />
 
-                                <!-- Optional Role Filter (Visible on Senderistas) -->
-                                <ComboBox Grid.Column="1"
-                                          SelectedItem="{Binding FilterRole, Mode=TwoWay}"
-                                          Margin="0,0,8,0"
-                                          Width="150">
-                                    <ComboBoxItem Content="Todos" />
-                                    <ComboBoxItem Content="O" />
-                                    <ComboBoxItem Content="A" />
-                                    <ComboBoxItem Content="G" />
-                                    <ComboBoxItem Content="S" />
-                                </ComboBox>
-
                                 <!-- Action Buttons -->
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                     <Button Classes="secondary"
                                             Command="{Binding EditSelectedCommand}"
                                             IsEnabled="{Binding HasSelectedRecord}"
@@ -418,51 +405,426 @@
                             <!-- DataGrids Container: Switches between tables -->
                             <Panel Grid.Row="1">
 
-                                <!-- DATAGRID: SENDERISTAS -->
-                                <DataGrid ItemsSource="{Binding FilteredSenderistas}"
-                                          SelectedItem="{Binding SelectedSenderista, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Senderistas}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="210" />
-                                        <DataGridTextColumn Header="Nombre Completo" Binding="{Binding Nombre}" Width="190" />
-                                        <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="120" />
-                                        <DataGridTextColumn Header="Sexo" Binding="{Binding Sexo}" Width="70" />
-                                        <DataGridTextColumn Header="Nivel" Binding="{Binding NivelSenderista}" Width="110" />
-                                        <DataGridTextColumn Header="Fecha Nacimiento" Binding="{Binding FechaNacimiento}" Width="130" />
-                                        <DataGridTextColumn Header="Mín. Distancia" Binding="{Binding MinimoLongitudKm}" Width="120" />
-                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="140" />
-                                        <DataGridTextColumn Header="Rol" Binding="{Binding RolDescripcion}" Width="140" />
-                                        <DataGridCheckBoxColumn Header="Bloqueado" Binding="{Binding Bloqueado}" Width="95" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                <!-- SENDERISTAS: BARRA DE FILTROS FACETADOS + PANEL DE AGRUPACIÓN SQLITE + DATAGRID -->
+                                <Grid RowDefinitions="Auto,*"
+                                      IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Senderistas}}">
 
-                                <!-- DATAGRID: RUTAS -->
-                                <DataGrid ItemsSource="{Binding FilteredRutas}"
-                                          SelectedItem="{Binding SelectedRuta, Mode=TwoWay}"
-                                          DoubleTapped="OnDataGridDoubleTapped"
-                                          AutoGenerateColumns="False"
-                                          IsReadOnly="True"
-                                          CanUserSortColumns="True"
-                                          SelectionMode="Single"
-                                          IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Rutas}}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="ID Ruta" Binding="{Binding Id}" Width="140" />
-                                        <DataGridTextColumn Header="Nombre de la Ruta" Binding="{Binding Nombre}" Width="220" />
-                                        <DataGridTextColumn Header="Distancia" Binding="{Binding DistanciaKmFormateada}" Width="110" />
-                                        <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha}" Width="110" />
-                                        <DataGridTextColumn Header="Dificultad" Binding="{Binding Dificultad}" Width="110" />
-                                        <DataGridCheckBoxColumn Header="Pública" Binding="{Binding Publico}" Width="90" />
-                                        <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="145" />
-                                        <DataGridTextColumn Header="Email Creador" Binding="{Binding EmailCreador}" Width="180" />
-                                        <DataGridTextColumn Header="Duración Est." Binding="{Binding DuracionEstimada}" Width="120" />
-                                        <DataGridTextColumn Header="Descripción" Binding="{Binding Descripcion}" Width="250" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
+                                    <!-- Barra compacta de Filtros Rápidos y Agrupación Multinivel -->
+                                    <Border Grid.Row="0"
+                                            Background="#0E1525"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,7"
+                                            Margin="0,0,0,10">
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Agrupación:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableSenderistaAgrupacionFilters}"
+                                                          SelectedItem="{Binding FilterSenderistaAgrupacion, Mode=TwoWay}"
+                                                          MinWidth="120"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Nivel:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableSenderistaNivelFilters}"
+                                                          SelectedItem="{Binding FilterSenderistaNivel, Mode=TwoWay}"
+                                                          MinWidth="115"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Sexo:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableSenderistaSexoFilters}"
+                                                          SelectedItem="{Binding FilterSenderistaSexo, Mode=TwoWay}"
+                                                          MinWidth="80"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,14,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Rol:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableSenderistaRolFilters}"
+                                                          SelectedItem="{Binding FilterRole, Mode=TwoWay}"
+                                                          MinWidth="78"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <Border Width="1" Height="22" Background="#253248" Margin="0,2,14,2" VerticalAlignment="Center" />
+
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="📊 Agrupar por:" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding SenderistaGroupModeOptions}"
+                                                          SelectedItem="{Binding SelectedSenderistaGroupMode, Mode=TwoWay}"
+                                                          MinWidth="155"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <Button Classes="secondary"
+                                                    Command="{Binding ClearSenderistaFiltersCommand}"
+                                                    IsVisible="{Binding HasActiveSenderistaFilters}"
+                                                    Height="30"
+                                                    Padding="10,0"
+                                                    Margin="0,2,0,2"
+                                                    ToolTip.Tip="Quitar todos los filtros y volver a vista sin agrupar">
+                                                <TextBlock Text="✕ Limpiar" FontSize="11.5" Foreground="#F87171" VerticalAlignment="Center" />
+                                            </Button>
+                                        </WrapPanel>
+                                    </Border>
+
+                                    <!-- Panel de Grupos (SQLite GROUP BY) + DataGrid de Senderistas -->
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+
+                                        <!-- Panel Izquierdo: Resumen de Grupos con clic para filtrar el Grid -->
+                                        <Border Grid.Column="0"
+                                                Width="265"
+                                                Background="#0B1120"
+                                                BorderBrush="#253248"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10"
+                                                Margin="0,0,10,0"
+                                                IsVisible="{Binding IsSenderistaGroupingActive}">
+                                            <Grid RowDefinitions="Auto,*">
+                                                <StackPanel Grid.Row="0" Spacing="3" Margin="0,0,0,8">
+                                                    <TextBlock Text="📊 Resumen por Grupo"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="#38BDF8" />
+                                                    <TextBlock Text="{Binding SenderistaGroupDrilldownBanner}"
+                                                               FontSize="10.5"
+                                                               Foreground="#94A3B8"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+
+                                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding SenderistaGroups}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:SenderistaGroupSummary">
+                                                                <Button Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectSenderistaGroupCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Background="{Binding CardBackground}"
+                                                                        BorderBrush="{Binding CardBorderBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="7"
+                                                                        Padding="10,8"
+                                                                        Margin="0,0,0,6"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Stretch"
+                                                                        Cursor="Hand">
+                                                                    <StackPanel Spacing="5">
+                                                                        <Grid ColumnDefinitions="*,Auto">
+                                                                            <StackPanel Grid.Column="0" Spacing="1" Margin="0,0,8,0">
+                                                                                <TextBlock Text="{Binding DisplayLabel}"
+                                                                                           FontSize="12"
+                                                                                           FontWeight="SemiBold"
+                                                                                           Foreground="{Binding TitleForeground}"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                <TextBlock Text="{Binding SubLabel}"
+                                                                                           FontSize="10.5"
+                                                                                           Foreground="#94A3B8"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                            </StackPanel>
+                                                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                                <Border Background="#162235"
+                                                                                        BorderBrush="#334155"
+                                                                                        BorderThickness="1"
+                                                                                        CornerRadius="10"
+                                                                                        Padding="8,2"
+                                                                                        HorizontalAlignment="Right">
+                                                                                    <TextBlock Text="{Binding CountBadge}"
+                                                                                               FontSize="11"
+                                                                                               FontWeight="Bold"
+                                                                                               Foreground="#34D399" />
+                                                                                </Border>
+                                                                                <TextBlock Text="{Binding PercentageText}"
+                                                                                           FontSize="9.5"
+                                                                                           Foreground="#64748B"
+                                                                                           HorizontalAlignment="Right"
+                                                                                           Margin="0,2,2,0" />
+                                                                            </StackPanel>
+                                                                        </Grid>
+                                                                        <ProgressBar Value="{Binding Percentage}"
+                                                                                     Maximum="100"
+                                                                                     Height="3"
+                                                                                     Foreground="#38BDF8"
+                                                                                     Background="#1E293B" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- DATAGRID: SENDERISTAS -->
+                                        <DataGrid Grid.Column="1"
+                                                  ItemsSource="{Binding FilteredSenderistas}"
+                                                  SelectedItem="{Binding SelectedSenderista, Mode=TwoWay}"
+                                                  DoubleTapped="OnDataGridDoubleTapped"
+                                                  AutoGenerateColumns="False"
+                                                  IsReadOnly="True"
+                                                  CanUserSortColumns="True"
+                                                  SelectionMode="Single">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="210" />
+                                                <DataGridTextColumn Header="Nombre Completo" Binding="{Binding Nombre}" Width="245" />
+                                                <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="120" />
+                                                <DataGridTextColumn Header="Sexo" Binding="{Binding Sexo}" Width="70" />
+                                                <DataGridTextColumn Header="Nivel" Binding="{Binding NivelDisplay}" Width="115" />
+                                                <DataGridTextColumn Header="Fecha Nacimiento" Binding="{Binding FechaNacimiento}" Width="130" />
+                                                <DataGridTextColumn Header="Mín. Distancia" Binding="{Binding MinimoLongitudKm}" Width="120" />
+                                                <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="145" />
+                                                <DataGridTextColumn Header="Rol" Binding="{Binding RolDescripcion}" Width="155" />
+                                                <DataGridCheckBoxColumn Header="Bloqueado" Binding="{Binding Bloqueado}" Width="95" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Grid>
+                                </Grid>
+
+                                <!-- RUTAS: BARRA DE FILTROS FACETADOS + PANEL DE AGRUPACIÓN SQLITE + DATAGRID LIMPIO -->
+                                <Grid RowDefinitions="Auto,*"
+                                      IsVisible="{Binding CurrentTable, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:ActiveTable.Rutas}}">
+
+                                    <!-- Barra compacta de Filtros Rápidos, Antigüedad y Agrupación -->
+                                    <Border Grid.Row="0"
+                                            Background="#0E1525"
+                                            BorderBrush="#1E293B"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="10,7"
+                                            Margin="0,0,0,10">
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Agrupación:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableRutaAgrupacionFilters}"
+                                                          SelectedItem="{Binding FilterRutaAgrupacion, Mode=TwoWay}"
+                                                          MinWidth="120"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Dificultad:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <Border Background="#0C2D48"
+                                                        BorderBrush="#38BDF8"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Width="17" Height="17"
+                                                        VerticalAlignment="Center"
+                                                        Cursor="Help"
+                                                        ToolTip.Tip="{Binding RutaDificultadCriterioTooltip}">
+                                                    <TextBlock Text="i"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="#38BDF8"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                </Border>
+                                                <ComboBox ItemsSource="{Binding AvailableRutaDificultadFilters}"
+                                                          SelectedItem="{Binding FilterRutaDificultad, Mode=TwoWay}"
+                                                          MinWidth="115"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Fecha:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding RutaDatePresetOptions}"
+                                                          SelectedItem="{Binding SelectedRutaDatePreset, Mode=TwoWay}"
+                                                          MinWidth="165"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,14,2" VerticalAlignment="Center">
+                                                <TextBlock Text="Visibilidad:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding AvailableRutaVisibilidadFilters}"
+                                                          SelectedItem="{Binding FilterRutaVisibilidad, Mode=TwoWay}"
+                                                          MinWidth="95"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <Border Width="1" Height="22" Background="#253248" Margin="0,2,14,2" VerticalAlignment="Center" />
+
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2" VerticalAlignment="Center">
+                                                <TextBlock Text="📊 Agrupar por:" FontSize="11.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                                <ComboBox ItemsSource="{Binding RutaGroupModeOptions}"
+                                                          SelectedItem="{Binding SelectedRutaGroupMode, Mode=TwoWay}"
+                                                          MinWidth="165"
+                                                          Height="30"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+
+                                            <Button Classes="secondary"
+                                                    Command="{Binding ClearRutaFiltersCommand}"
+                                                    IsVisible="{Binding HasActiveRutaFilters}"
+                                                    Height="30"
+                                                    Padding="10,0"
+                                                    Margin="0,2,0,2"
+                                                    ToolTip.Tip="Quitar todos los filtros y volver a vista sin agrupar">
+                                                <TextBlock Text="✕ Limpiar" FontSize="11.5" Foreground="#F87171" VerticalAlignment="Center" />
+                                            </Button>
+                                        </WrapPanel>
+                                    </Border>
+
+                                    <!-- Panel de Grupos (SQLite GROUP BY) + DataGrid de Rutas -->
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+
+                                        <!-- Panel Izquierdo: Resumen de Grupos con clic para filtrar el Grid -->
+                                        <Border Grid.Column="0"
+                                                Width="265"
+                                                Background="#0B1120"
+                                                BorderBrush="#253248"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10"
+                                                Margin="0,0,10,0"
+                                                IsVisible="{Binding IsRutaGroupingActive}">
+                                            <Grid RowDefinitions="Auto,*">
+                                                <StackPanel Grid.Row="0" Spacing="3" Margin="0,0,0,8">
+                                                    <TextBlock Text="📊 Resumen de Rutas"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="#38BDF8" />
+                                                    <TextBlock Text="{Binding RutaGroupDrilldownBanner}"
+                                                               FontSize="10.5"
+                                                               Foreground="#94A3B8"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+
+                                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding RutaGroups}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:RutaGroupSummary">
+                                                                <Button Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectRutaGroupCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Background="{Binding CardBackground}"
+                                                                        BorderBrush="{Binding CardBorderBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="7"
+                                                                        Padding="10,8"
+                                                                        Margin="0,0,0,6"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Stretch"
+                                                                        Cursor="Hand">
+                                                                    <StackPanel Spacing="5">
+                                                                        <Grid ColumnDefinitions="*,Auto">
+                                                                            <StackPanel Grid.Column="0" Spacing="1" Margin="0,0,8,0">
+                                                                                <TextBlock Text="{Binding DisplayLabel}"
+                                                                                           FontSize="12"
+                                                                                           FontWeight="SemiBold"
+                                                                                           Foreground="{Binding TitleForeground}"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                                <TextBlock Text="{Binding SubLabel}"
+                                                                                           FontSize="10.5"
+                                                                                           Foreground="#94A3B8"
+                                                                                           TextTrimming="CharacterEllipsis" />
+                                                                            </StackPanel>
+                                                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                                                <Border Background="#162235"
+                                                                                        BorderBrush="#334155"
+                                                                                        BorderThickness="1"
+                                                                                        CornerRadius="10"
+                                                                                        Padding="8,2"
+                                                                                        HorizontalAlignment="Right">
+                                                                                    <TextBlock Text="{Binding CountBadge}"
+                                                                                               FontSize="11"
+                                                                                               FontWeight="Bold"
+                                                                                               Foreground="#34D399" />
+                                                                                </Border>
+                                                                                <TextBlock Text="{Binding PercentageText}"
+                                                                                           FontSize="9.5"
+                                                                                           Foreground="#64748B"
+                                                                                           HorizontalAlignment="Right"
+                                                                                           Margin="0,2,2,0" />
+                                                                            </StackPanel>
+                                                                        </Grid>
+                                                                        <ProgressBar Value="{Binding Percentage}"
+                                                                                     Maximum="100"
+                                                                                     Height="3"
+                                                                                     Foreground="#38BDF8"
+                                                                                     Background="#1E293B" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- DATAGRID: RUTAS (SIN EMAIL CREADOR NI DESCRIPCIÓN, CON DIFICULTAD REAL + HELPHINT) -->
+                                        <DataGrid Grid.Column="1"
+                                                  ItemsSource="{Binding FilteredRutas}"
+                                                  SelectedItem="{Binding SelectedRuta, Mode=TwoWay}"
+                                                  DoubleTapped="OnDataGridDoubleTapped"
+                                                  AutoGenerateColumns="False"
+                                                  IsReadOnly="True"
+                                                  CanUserSortColumns="True"
+                                                  SelectionMode="Single">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="ID Ruta" Binding="{Binding Id}" Width="115" />
+                                                <DataGridTextColumn Header="Nombre de la Ruta" Binding="{Binding Nombre}" Width="245" />
+                                                <DataGridTextColumn Header="Fecha" Binding="{Binding FechaDisplay}" SortMemberPath="FechaSortKey" Width="105" />
+
+                                                <DataGridTemplateColumn Width="145" SortMemberPath="Dificultad">
+                                                    <DataGridTemplateColumn.Header>
+                                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                                                    ToolTip.Tip="{x:Static models:Ruta.DificultadCriterioTooltip}"
+                                                                    Cursor="Help">
+                                                            <TextBlock Text="Dificultad" VerticalAlignment="Center" />
+                                                            <Border Background="#0C2D48"
+                                                                    BorderBrush="#38BDF8"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="9"
+                                                                    Width="16" Height="16"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="?"
+                                                                           FontSize="10"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="#38BDF8"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </DataGridTemplateColumn.Header>
+                                                    <DataGridTemplateColumn.CellTemplate>
+                                                        <DataTemplate x:DataType="models:Ruta">
+                                                            <Border Background="{Binding DificultadFondo}"
+                                                                    BorderBrush="{Binding DificultadColor}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="10"
+                                                                    Padding="8,2"
+                                                                    Margin="6,4"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Center"
+                                                                    ToolTip.Tip="{x:Static models:Ruta.DificultadCriterioTooltip}">
+                                                                <TextBlock Text="{Binding DificultadBadge}"
+                                                                           Foreground="{Binding DificultadColor}"
+                                                                           FontSize="11"
+                                                                           FontWeight="SemiBold" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </DataGridTemplateColumn.CellTemplate>
+                                                </DataGridTemplateColumn>
+
+                                                <DataGridTextColumn Header="Distancia" Binding="{Binding DistanciaKmFormateada}" SortMemberPath="DistanciaGps" Width="95" />
+                                                <DataGridTextColumn Header="Desnivel +" Binding="{Binding DesnivelPositivoFormateado}" SortMemberPath="DesnivelPositivo" Width="95" />
+                                                <DataGridTextColumn Header="Duración" Binding="{Binding DuracionFormateada}" SortMemberPath="DuracionSegundos" Width="95" />
+                                                <DataGridTextColumn Header="Agrupación" Binding="{Binding AgrupacionDisplay}" Width="145" />
+                                                <DataGridCheckBoxColumn Header="Pública" Binding="{Binding Publico}" Width="75" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                    </Grid>
+                                </Grid>
 
                                 <!-- MAESTRO-DETALLE: AGRUPACIONES + GRID HIJO DE INVITACIONES (SOLO LECTURA) -->
                                 <Grid RowDefinitions="*,6,*"
@@ -1806,6 +2168,16 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+
+                    <!-- ============================================== -->
+                    <!-- TAB 3: ESTADÍSTICAS (SENDERISTAS, RUTAS, AGRUP)-->
+                    <!-- ============================================== -->
+                    <TabItem Header="📊 Estadísticas"
+                             FontSize="13"
+                             FontWeight="SemiBold"
+                             IsVisible="{Binding CanShowAnalyticsTab}">
+                        <views:EntityAnalyticsView DataContext="{Binding Analytics}" />
+                    </TabItem>
                 </TabControl>
                 </Panel>
             </Border>
@@ -2232,6 +2604,136 @@
                                     <TextBlock Text="Generar JPG y Sustituir Foto" FontWeight="Bold" FontSize="12" />
                                 </StackPanel>
                             </Button>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- MODAL: ALIAS LOCAL DE INICIO DE SESIÓN -->
+        <Border Background="#CC070B14"
+                IsVisible="{Binding IsAliasModalVisible}">
+            <Border Background="#162235"
+                    BorderBrush="#334155"
+                    BorderThickness="1.5"
+                    CornerRadius="12"
+                    Padding="22"
+                    Width="440"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="🏷️" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Alias de Acceso Local"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#F8FAFC"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Classes="secondary"
+                                Command="{Binding CloseAliasModalCommand}"
+                                Padding="8,4"
+                                ToolTip.Tip="Cerrar">
+                            <TextBlock Text="✕" FontWeight="Bold" FontSize="12" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Cuenta vinculada -->
+                    <Border Background="#0E1525"
+                            BorderBrush="#1E293B"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,9">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Cuenta actual vinculada"
+                                       FontSize="10.5"
+                                       Foreground="#94A3B8" />
+                            <TextBlock Text="{Binding CurrentUserEmail}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#38BDF8" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Aviso para cuenta maestra -->
+                    <StackPanel Spacing="12" IsVisible="{Binding !CanConfigureLocalAlias}">
+                        <TextBlock Text="La cuenta maestra ya utiliza el acceso corto 'JGRBalam', por lo que no requiere configurar un alias local."
+                                   FontSize="12"
+                                   Foreground="#CBD5E1"
+                                   TextWrapping="Wrap" />
+                        <Button Classes="secondary"
+                                Command="{Binding CloseAliasModalCommand}"
+                                HorizontalAlignment="Right"
+                                Padding="16,7">
+                            <TextBlock Text="Entendido" FontWeight="SemiBold" />
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Formulario de Alias para usuarios senderistas (Rol O) -->
+                    <StackPanel Spacing="12" IsVisible="{Binding CanConfigureLocalAlias}">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="Alias rápido para este equipo"
+                                       FontSize="12"
+                                       FontWeight="Medium"
+                                       Foreground="#CBD5E1" />
+                            <TextBox Text="{Binding AliasInputText, Mode=TwoWay}"
+                                     Watermark="Ej. gaspar, jperez (3–24 caracteres, sin @ ni espacios)"
+                                     FontSize="13" />
+                        </StackPanel>
+
+                        <Border Background="#450A0A"
+                                BorderBrush="#7F1D1D"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8"
+                                IsVisible="{Binding AliasModalError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <TextBlock Text="{Binding AliasModalError}"
+                                       FontSize="11.5"
+                                       Foreground="#FECACA"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border Background="#0B1424"
+                                BorderBrush="#1E3A5F"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,8">
+                            <TextBlock Text="Solo se guarda localmente en esta computadora. En tu próximo inicio de sesión podrás entrar con tu correo o con este alias usando la misma contraseña."
+                                       FontSize="11"
+                                       Foreground="#94A3B8"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+                            <Button Grid.Column="0"
+                                    Classes="danger"
+                                    Command="{Binding DeleteUserAliasCommand}"
+                                    IsVisible="{Binding HasCurrentUserAlias}"
+                                    Padding="12,7">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="🗑" FontSize="11.5" />
+                                    <TextBlock Text="Quitar alias" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                <Button Classes="secondary"
+                                        Command="{Binding CloseAliasModalCommand}"
+                                        Padding="14,7">
+                                    <TextBlock Text="Cancelar" FontSize="12" />
+                                </Button>
+                                <Button Classes="primary"
+                                        IsDefault="True"
+                                        Command="{Binding SaveUserAliasCommand}"
+                                        Padding="16,7">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="💾" FontSize="12" />
+                                        <TextBlock Text="Guardar alias" FontWeight="Bold" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                 </StackPanel>

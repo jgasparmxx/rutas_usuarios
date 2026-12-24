@@ -3,7 +3,7 @@
         xmlns:vm="using:AdministracionSenderistas.ViewModels"
         x:Class="AdministracionSenderistas.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Administración Senderistas - Panel de Control BD &amp; PostgREST"
+        Title="Administración Senderista"
         Width="1280" Height="800"
         MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen"

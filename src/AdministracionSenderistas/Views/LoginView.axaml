@@ -40,14 +40,14 @@
                                    VerticalAlignment="Center" />
                     </Border>
 
-                    <TextBlock Text="ADMINISTRACIÓN SENDERISTAS"
+                    <TextBlock Text="ADMINISTRACIÓN SENDERISTA"
                                FontSize="18"
                                FontWeight="Bold"
                                Foreground="#F8FAFC"
                                HorizontalAlignment="Center"
                                LetterSpacing="1.2" />
 
-                    <TextBlock Text="Gestión Centralizada BD Neon &amp; PostgREST"
+                    <TextBlock Text="Gestión de Comunidad y Rutas"
                                FontSize="12"
                                Foreground="#94A3B8"
                                HorizontalAlignment="Center" />
@@ -89,11 +89,13 @@
 
                 <!-- Input Fields -->
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Correo Electrónico"
+                    <TextBlock Text="Correo electrónico o alias"
                                FontSize="12"
                                FontWeight="Medium"
                                Foreground="#CBD5E1" />
-                    <TextBox Text="{Binding Identifier, Mode=TwoWay}" />
+                    <TextBox x:Name="IdentifierTextBox"
+                             Text="{Binding Identifier, Mode=TwoWay}"
+                             Watermark="correo@ejemplo.com o tu alias local" />
                 </StackPanel>
 
                 <StackPanel Spacing="6">
@@ -101,13 +103,15 @@
                                FontSize="12"
                                FontWeight="Medium"
                                Foreground="#CBD5E1" />
-                    <TextBox Text="{Binding Password, Mode=TwoWay}"
+                    <TextBox x:Name="PasswordTextBox"
+                             Text="{Binding Password, Mode=TwoWay}"
                              PasswordChar="●" />
                 </StackPanel>
 
                 <!-- Actions -->
                 <StackPanel Spacing="10" Margin="0,6,0,0">
                     <Button Classes="primary"
+                            IsDefault="True"
                             Command="{Binding LoginCommand}"
                             IsEnabled="{Binding !IsLoading}"
                             HorizontalAlignment="Stretch"

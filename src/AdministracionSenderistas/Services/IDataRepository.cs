@@ -11,10 +11,14 @@ public interface IDataRepository
     bool IsOnline { get; }
 
     Task<List<Senderista>> GetSenderistasAsync(bool forceRefresh = false);
+    Task<SenderistaQueryResult> QuerySenderistasLocalAsync(SenderistaQueryCriteria criteria);
     Task<bool> SaveSenderistaAsync(Senderista senderista);
     Task<bool> DeleteSenderistaAsync(string email);
 
     Task<List<Ruta>> GetRutasAsync(bool forceRefresh = false);
+    Task<List<Ruta>> GetRutasLightweightAsync(bool forceRefresh = false);
+    Task<RutaQueryResult> QueryRutasLocalAsync(RutaQueryCriteria criteria);
+    Task<string?> GetRutaDatosEncriptadosAsync(string id);
     Task<bool> SaveRutaAsync(Ruta ruta);
     Task<bool> DeleteRutaAsync(string id);
 

@@ -1,0 +1,554 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AdministracionSenderistas.ViewModels"
+             xmlns:models="using:AdministracionSenderistas.Models"
+             x:Class="AdministracionSenderistas.Views.EntityAnalyticsView"
+             x:DataType="vm:AnalyticsPanelViewModel">
+
+    <UserControl.Resources>
+        <!-- Tarjeta KPI reusable -->
+        <DataTemplate x:Key="KpiCardTemplate" x:DataType="models:KpiCardItem">
+            <Border Background="#0E1525"
+                    BorderBrush="#253248"
+                    BorderThickness="1"
+                    CornerRadius="9"
+                    Padding="12,10"
+                    Margin="0,0,10,8">
+                <Grid ColumnDefinitions="4,*">
+                    <Border Grid.Column="0"
+                            Background="{Binding AccentColor}"
+                            CornerRadius="2"
+                            Margin="0,0,10,0" />
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Icon}" FontSize="12.5" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Title}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="#94A3B8"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Value}"
+                                   FontSize="20"
+                                   FontWeight="Bold"
+                                   Foreground="#F8FAFC" />
+                        <TextBlock Text="{Binding Subtitle}"
+                                   FontSize="10.5"
+                                   Foreground="#64748B"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Barra horizontal proporcional reusable -->
+        <DataTemplate x:Key="BarMetricTemplate" x:DataType="models:BarMetricItem">
+            <StackPanel Spacing="4" Margin="0,0,0,9">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding Label}"
+                               FontSize="11.5"
+                               FontWeight="Medium"
+                               Foreground="#E2E8F0"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,0,8,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding CountText}"
+                                   FontSize="11.5"
+                                   FontWeight="Bold"
+                                   Foreground="#F8FAFC" />
+                        <TextBlock Text="{Binding PercentageText}"
+                                   FontSize="11"
+                                   Foreground="#94A3B8"
+                                   MinWidth="42"
+                                   TextAlignment="Right" />
+                    </StackPanel>
+                </Grid>
+                <ProgressBar Value="{Binding Percentage}"
+                             Maximum="100"
+                             Height="7"
+                             CornerRadius="3"
+                             Foreground="{Binding BarColor}"
+                             Background="#1E293B" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Columna vertical mensual reusable -->
+        <DataTemplate x:Key="MonthlyColumnTemplate" x:DataType="models:MonthlyColumnItem">
+            <StackPanel Width="48"
+                        Margin="4,0"
+                        VerticalAlignment="Bottom"
+                        ToolTip.Tip="{Binding TooltipText}">
+                <TextBlock Text="{Binding ValueLabel}"
+                           FontSize="10.5"
+                           FontWeight="Bold"
+                           Foreground="#E2E8F0"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,4" />
+                <Border Width="28"
+                        Height="{Binding BarHeightPx}"
+                        Background="{Binding BarColor}"
+                        CornerRadius="4,4,0,0"
+                        HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding ShortLabel}"
+                           FontSize="9.5"
+                           Foreground="#94A3B8"
+                           HorizontalAlignment="Center"
+                           Margin="0,5,0,0" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Fila de Ranking Top-10 reusable -->
+        <DataTemplate x:Key="RankingRowTemplate" x:DataType="models:RankingRowItem">
+            <Border Background="#0B1120"
+                    BorderBrush="#1E293B"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="10,7"
+                    Margin="0,0,0,6">
+                <Grid ColumnDefinitions="32,*,Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding RankText}"
+                               FontFamily="Consolas, Monospace"
+                               FontWeight="Bold"
+                               FontSize="12"
+                               Foreground="#38BDF8"
+                               VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="1" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding Title}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F1F5F9"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Subtitle}"
+                                   FontSize="10.5"
+                                   Foreground="#94A3B8"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding PrimaryMetric}"
+                                   FontSize="11.5"
+                                   FontWeight="Bold"
+                                   Foreground="{Binding BadgeColor}"
+                                   HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding SecondaryMetric}"
+                                   FontSize="10"
+                                   Foreground="#64748B"
+                                   HorizontalAlignment="Right" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Alerta operativa / calidad de datos reusable -->
+        <DataTemplate x:Key="AlertNoticeTemplate" x:DataType="models:AlertNoticeItem">
+            <Border Background="{Binding BackgroundColor}"
+                    BorderBrush="{Binding AccentColor}"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    Padding="11,7"
+                    Margin="0,0,0,6">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Icon}" FontSize="13" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Message}"
+                               FontSize="11.5"
+                               Foreground="#F1F5F9"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,*" Margin="0,12,0,0">
+
+        <!-- ========================================================== -->
+        <!-- BARRA SUPERIOR DE CONTROL (ALCANCE + VELOCIDAD + RECARGAR) -->
+        <!-- ========================================================== -->
+        <Border Grid.Row="0"
+                Background="#0E1525"
+                BorderBrush="#253248"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14,10"
+                Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding HeaderTitle}"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#F8FAFC" />
+                    <TextBlock Text="{Binding HeaderSubtitle}"
+                               FontSize="11"
+                               Foreground="#94A3B8" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <!-- Toggle Global vs Filtros actuales (Senderistas y Rutas) -->
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="4"
+                                IsVisible="{Binding SupportsFilterScope}"
+                                VerticalAlignment="Center">
+                        <Button Command="{Binding SetGlobalScopeCommand}"
+                                Background="{Binding GlobalBtnBackground}"
+                                BorderBrush="{Binding GlobalBtnBorder}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,6"
+                                Cursor="Hand"
+                                ToolTip.Tip="Analizar el total completo de la tabla">
+                            <TextBlock Text="🌐 Todo el catálogo"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding GlobalBtnForeground}" />
+                        </Button>
+                        <Button Command="{Binding SetFilteredScopeCommand}"
+                                Background="{Binding FilteredBtnBackground}"
+                                BorderBrush="{Binding FilteredBtnBorder}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,6"
+                                Cursor="Hand"
+                                ToolTip.Tip="Analizar únicamente los registros que coinciden con los filtros activos en la Pestaña 1">
+                            <TextBlock Text="🎯 Solo filtros actuales"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding FilteredBtnForeground}" />
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Indicador de velocidad SQLite -->
+                    <Border Background="#0B1424"
+                            BorderBrush="#1E3A5F"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="9,6"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding ComputedBadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding ComputedBadgeText}"
+                                   FontSize="11"
+                                   Foreground="#38BDF8"
+                                   VerticalAlignment="Center" />
+                    </Border>
+
+                    <Button Classes="secondary"
+                            Command="{Binding RefreshAnalyticsCommand}"
+                            Height="32"
+                            Padding="10,0"
+                            ToolTip.Tip="Sincronizar cruces y recalcular estadísticas">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="⟳" FontWeight="Bold" />
+                            <TextBlock Text="Recalcular" FontSize="11.5" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ========================================================== -->
+        <!-- CONTENIDO ANALÍTICO CON SCROLL                             -->
+        <!-- ========================================================== -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14" Margin="0,0,6,14">
+
+                <ProgressBar IsIndeterminate="True"
+                             IsVisible="{Binding IsLoading}"
+                             Height="3"
+                             Foreground="#38BDF8"
+                             Background="#1E293B" />
+
+                <Border Background="#450A0A"
+                        BorderBrush="#7F1D1D"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="#FECACA" FontSize="12" />
+                </Border>
+
+                <!-- ==================================================== -->
+                <!-- 1. PANEL ESTADÍSTICAS: SENDERISTAS                   -->
+                <!-- ==================================================== -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsSenderistasVisible}">
+
+                    <!-- KPIs -->
+                    <ItemsControl ItemsSource="{Binding SenderistasStats.Kpis}"
+                                  ItemTemplate="{StaticResource KpiCardTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="5" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <!-- Alertas de calidad y seguridad -->
+                    <ItemsControl ItemsSource="{Binding SenderistasStats.Alerts}"
+                                  ItemTemplate="{StaticResource AlertNoticeTemplate}" />
+
+                    <!-- Fila de gráficas 1: Nivel + Sexo | Edades -->
+                    <Grid ColumnDefinitions="*,12,*">
+                        <Border Grid.Column="0" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="🥾 Distribución por Nivel" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.ByNivel}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+
+                                <Border Height="1" Background="#1E293B" Margin="0,2" />
+
+                                <TextBlock Text="👥 Distribución por Sexo" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.BySexo}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="🎂 Pirámide / Rangos de Edad" FontSize="13" FontWeight="Bold" Foreground="#A78BFA" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.ByEdad}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+
+                                <Border Height="1" Background="#1E293B" Margin="0,2" />
+
+                                <TextBlock Text="📏 Preferencia de Distancia Mínima" FontSize="13" FontWeight="Bold" Foreground="#2DD4BF" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.ByMinDistancia}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Fila de gráficas 2: Roles | Top Agrupaciones -->
+                    <Grid ColumnDefinitions="*,12,*">
+                        <Border Grid.Column="0" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="🛡️ Distribución por Rol" FontSize="13" FontWeight="Bold" Foreground="#FBBF24" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.ByRol}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="🏕️ Top Agrupaciones por Miembros" FontSize="13" FontWeight="Bold" Foreground="#10B981" />
+                                <ItemsControl ItemsSource="{Binding SenderistasStats.ByAgrupacion}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Top 10 Senderistas Más Activos -->
+                    <Border Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="🏆 Top 10 Senderistas Más Activos (Salidas y Rutas Creadas)" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                            <TextBlock Text="Aún no hay participaciones ni rutas creadas vinculadas a esta selección."
+                                       FontSize="11.5" Foreground="#64748B"
+                                       IsVisible="{Binding !HasSenderistasTopActivos}" />
+                            <ItemsControl ItemsSource="{Binding SenderistasStats.TopActivos}" ItemTemplate="{StaticResource RankingRowTemplate}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ==================================================== -->
+                <!-- 2. PANEL ESTADÍSTICAS: RUTAS                         -->
+                <!-- ==================================================== -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsRutasVisible}">
+
+                    <!-- KPIs -->
+                    <ItemsControl ItemsSource="{Binding RutasStats.Kpis}"
+                                  ItemTemplate="{StaticResource KpiCardTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="5" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <!-- Alertas -->
+                    <ItemsControl ItemsSource="{Binding RutasStats.Alerts}"
+                                  ItemTemplate="{StaticResource AlertNoticeTemplate}" />
+
+                    <!-- Fila 1: Dificultad + Antigüedad | Evolución Mensual -->
+                    <Grid ColumnDefinitions="*,12,*">
+                        <Border Grid.Column="0" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="🏔️ Distribución por Dificultad Oficial" FontSize="13" FontWeight="Bold" Foreground="#FB923C" VerticalAlignment="Center" />
+                                    <Border Background="#0C2D48" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="9" Width="17" Height="17"
+                                            Cursor="Help" VerticalAlignment="Center"
+                                            ToolTip.Tip="{x:Static models:Ruta.DificultadCriterioTooltip}">
+                                        <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding RutasStats.ByDificultad}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+
+                                <Border Height="1" Background="#1E293B" Margin="0,2" />
+
+                                <TextBlock Text="⏳ Semáforo de Antigüedad / Obsolescencia" FontSize="13" FontWeight="Bold" Foreground="#FBBF24" />
+                                <ItemsControl ItemsSource="{Binding RutasStats.ByAntiguedad}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="📈 Evolución Mensual de Registro (Últimos 12 meses)" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" />
+                                <Border Background="#0B1120" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,14" MinHeight="165">
+                                    <Panel>
+                                        <TextBlock Text="Sin fechas registradas para graficar."
+                                                   FontSize="11.5" Foreground="#64748B"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   IsVisible="{Binding !HasRutasMonthlyData}" />
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding RutasStats.MonthlyRegistrations}"
+                                                          ItemTemplate="{StaticResource MonthlyColumnTemplate}"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Bottom">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Panel>
+                                </Border>
+
+                                <Border Height="1" Background="#1E293B" Margin="0,2" />
+
+                                <TextBlock Text="📶 Cobertura de Señal Celular (Conectividad)" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                                <ItemsControl ItemsSource="{Binding RutasStats.ByConectividad}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Fila 2: Agrupaciones | Top Convocadas + Top Creadores -->
+                    <Border Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="🏕️ Rutas por Agrupación vs Independientes (@&amp;)" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" />
+                            <ItemsControl ItemsSource="{Binding RutasStats.ByAgrupacion}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid ColumnDefinitions="*,12,*">
+                        <Border Grid.Column="0" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="📣 Top 10 Rutas Más Convocadas" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" />
+                                <TextBlock Text="Ninguna ruta de esta selección tiene salidas convocadas aún."
+                                           FontSize="11.5" Foreground="#64748B"
+                                           IsVisible="{Binding !HasRutasTopConvocadas}" />
+                                <ItemsControl ItemsSource="{Binding RutasStats.TopConvocadas}" ItemTemplate="{StaticResource RankingRowTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="🧭 Top 10 Creadores de Rutas" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                                <ItemsControl ItemsSource="{Binding RutasStats.TopCreadores}" ItemTemplate="{StaticResource RankingRowTemplate}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <!-- ==================================================== -->
+                <!-- 3. PANEL ESTADÍSTICAS: AGRUPACIONES                  -->
+                <!-- ==================================================== -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsAgrupacionesVisible}">
+
+                    <!-- KPIs -->
+                    <ItemsControl ItemsSource="{Binding AgrupacionesStats.Kpis}"
+                                  ItemTemplate="{StaticResource KpiCardTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+
+                    <!-- Alertas -->
+                    <ItemsControl ItemsSource="{Binding AgrupacionesStats.Alerts}"
+                                  ItemTemplate="{StaticResource AlertNoticeTemplate}" />
+
+                    <!-- Tabla Comparativa de Desempeño por Agrupación -->
+                    <Border Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="🏆 Desempeño Comparativo por Agrupación" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                            <DataGrid ItemsSource="{Binding AgrupacionesStats.PerformanceRows}"
+                                      AutoGenerateColumns="False"
+                                      IsReadOnly="True"
+                                      CanUserSortColumns="True"
+                                      SelectionMode="Single"
+                                      MinHeight="140"
+                                      MaxHeight="300">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding IdAgrupacion}" Width="90" />
+                                    <DataGridTextColumn Header="Agrupación" Binding="{Binding Nombre}" Width="210" />
+                                    <DataGridTextColumn Header="Miembros" Binding="{Binding Miembros}" Width="90" />
+                                    <DataGridTextColumn Header="Guías (G)" Binding="{Binding Guias}" Width="85" />
+                                    <DataGridTextColumn Header="Rutas" Binding="{Binding Rutas}" Width="75" />
+                                    <DataGridTextColumn Header="Salidas" Binding="{Binding Salidas}" Width="80" />
+                                    <DataGridTextColumn Header="Asistentes" Binding="{Binding AsistentesTotal}" Width="90" />
+                                    <DataGridTextColumn Header="Prom./Salida" Binding="{Binding PromedioAsistentesTexto}" Width="100" />
+                                    <DataGridTextColumn Header="Última Salida" Binding="{Binding UltimaSalidaDisplay}" Width="105" />
+                                    <DataGridTemplateColumn Header="Estado" Width="135" SortMemberPath="EstadoBadge">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate x:DataType="models:AgrupacionPerformanceRow">
+                                                <Border Background="{Binding EstadoFondo}"
+                                                        BorderBrush="{Binding EstadoColor}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10"
+                                                        Padding="8,2"
+                                                        Margin="6,4"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding EstadoBadge}"
+                                                               Foreground="{Binding EstadoColor}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Fila inferior: Agrupaciones vs Independientes | Tendencia Mensual de Salidas -->
+                    <Grid ColumnDefinitions="*,12,*">
+                        <Border Grid.Column="0" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="👥 Senderistas: En Agrupación vs Independientes" FontSize="13" FontWeight="Bold" Foreground="#34D399" />
+                                <ItemsControl ItemsSource="{Binding AgrupacionesStats.MiembrosAgrupVsIndep}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+
+                                <Border Height="1" Background="#1E293B" Margin="0,2" />
+
+                                <TextBlock Text="🗺️ Rutas: De Agrupaciones vs Independientes" FontSize="13" FontWeight="Bold" Foreground="#38BDF8" />
+                                <ItemsControl ItemsSource="{Binding AgrupacionesStats.RutasAgrupVsIndep}" ItemTemplate="{StaticResource BarMetricTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="#0E1525" BorderBrush="#253248" BorderThickness="1" CornerRadius="9" Padding="14">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="📅 Tendencia Mensual de Salidas Convocadas" FontSize="13" FontWeight="Bold" Foreground="#A78BFA" />
+                                <Border Background="#0B1120" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,14" MinHeight="165">
+                                    <Panel>
+                                        <TextBlock Text="Sin salidas registradas para graficar."
+                                                   FontSize="11.5" Foreground="#64748B"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   IsVisible="{Binding !HasAgrupacionesMonthlyData}" />
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding AgrupacionesStats.MonthlySalidas}"
+                                                          ItemTemplate="{StaticResource MonthlyColumnTemplate}"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Bottom">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Panel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
